@@ -6,6 +6,7 @@
 }:
 let
   domain = "git.bepis.lol";
+  oidcDiscoveryUrl = "https://auth.bepis.lol/application/o/forgejo/.well-known/openid-configuration";
   key = "forgejo/http";
   port = config.custom.ports.assigned.${key};
   sshKey = "forgejo/ssh";
@@ -123,8 +124,18 @@ in
   ]
   ++ map (host: "${pubFile host}:${config.sops.templates.${pubFile host}.path}") devices;
   systemd.services.forgejo = {
-    after = [ "wait-for-tailscale-ip.service" ];
-    wants = [ "wait-for-tailscale-ip.service" ];
+    after = [
+      "wait-for-tailscale-ip.service"
+      "authentik.service"
+      "nginx.service"
+    ];
+    wants = [
+      "wait-for-tailscale-ip.service"
+      "authentik.service"
+      "nginx.service"
+    ];
+    # Leave room for the discovery retries as well as the upstream DB migration.
+    serviceConfig.TimeoutStartSec = "5min";
     serviceConfig.LoadCredential = [
       "oidc:${secret}"
       "oidc-username:${username}"
@@ -148,13 +159,15 @@ in
       id=$(${pkgs.gawk}/bin/awk '$2 == "authentik" {if (seen++ || $3 != "OAuth2" || $1 !~ /^[0-9]+$/) exit 1; print $1}' <<< "$sources")
       command=(add-oauth)
       if [[ -n "$id" ]]; then command=(update-oauth --id "$id"); fi
+      ${lib.getExe pkgs.bash} ${./wait-for-oidc.sh} ${lib.escapeShellArg oidcDiscoveryUrl} \
+        ${lib.getExe pkgs.curl} ${lib.getExe' pkgs.coreutils "sleep"}
       user=$(<"$CREDENTIALS_DIRECTORY/oidc-username")
       NAS_FORGEJO_CLIENT_SECRET=$(<"$CREDENTIALS_DIRECTORY/oidc")
       test -n "$user" && test -n "$NAS_FORGEJO_CLIENT_SECRET" || exit 1
       export NAS_FORGEJO_CLIENT_SECRET
       ${lib.getExe adminPackage} admin auth "''${command[@]}" --name authentik \
         --provider openidConnect --key nas-forgejo \
-        --auto-discover-url https://auth.bepis.lol/application/o/forgejo/.well-known/openid-configuration \
+        --auto-discover-url ${lib.escapeShellArg oidcDiscoveryUrl} \
         --scopes openid --scopes profile --scopes email --scopes forgejo_ssh_keys \
         --attribute-ssh-public-key forgejo_ssh_keys \
         --required-claim-name preferred_username --required-claim-value "$user"

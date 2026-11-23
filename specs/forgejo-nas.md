@@ -4,9 +4,17 @@ Before building, provision `forgejo/oidc-client-secret` (a new, random, single-l
 
 Keep a working admin session open. Confirm no existing Authentik application/provider uses slug `forgejo`, name `Forgejo` or client ID `nas-forgejo`; the default provider consent/invalidation flows and `authentik Self-signed Certificate` should exist. No manual provider creation, Headscale change or global passkey flow change is needed. Review unrelated worktree changes before deploying the NAS configuration. Build first, then activate with the normal NAS workflow. Expect the Authentik services to reload. The extra CLI build lets the admin command read its secret without putting it in process arguments.
 
+## Readiness regression test
+
+Run `bash tests/forgejo-oidc-readiness.sh` from the dotfiles checkout. It simulates
+transient proxy and connection failures, persistent 503 responses, and terminal
+404 and TLS errors without contacting NAS. After activation, check the Forgejo
+journal during the next planned restart; do not take Authentik down just to
+simulate the race on the live NAS.
+
 ## Acceptance after activation
 
-- Check `systemctl status forgejo authentik-worker` and the Authentik blueprint instance **NAS - Forgejo OIDC**. It must report successful application. If startup raced discovery, confirm the blueprint succeeded before retrying `forgejo.service`. On credential rotation explicitly reapply the blueprint: restarting the worker alone does not change the blueprint file hash.
+- Check `systemctl status forgejo authentik-worker` and the Authentik blueprint instance **NAS - Forgejo OIDC**. It must report successful application. Forgejo waits just under two minutes for the HTTPS discovery endpoint when Authentik or nginx is temporarily unavailable. If it still fails, check `journalctl -b -u forgejo.service -u authentik.service -u nginx.service` and verify that the discovery URL returns HTTP 200 before retrying. A 404 is not retried; check the provider slug and blueprint. Do not disable TLS verification. On credential rotation explicitly reapply the blueprint: restarting the worker alone does not change the blueprint file hash.
 - From a tailnet client, open `https://git.bepis.lol`, use **authentik**, and complete the existing passkey flow. Verify an ordinary second identity cannot obtain access and unauthenticated visitors cannot read or register. From off-tailnet confirm the public NAS ingress cannot serve this hostname even when its address is supplied explicitly.
 - On NAS, privately retrieve `/var/lib/forgejo/initial-recovery-login` as root; it contains a generated initial password. Log in as `forgejo-recovery` in a separate browser, change the password, store it in your password manager and remove the initial receipt. Startup does not reset an existing recovery password. Do not send the receipt to an agent or terminal recording.
 - Create a disposable private repository. Use a repo-scoped Forgejo token via a credential helper for HTTPS Git, not an Authentik password. Push a branch and a small LFS object and clone them in a fresh checkout. Test a PR. No runner or deployment credentials are configured. The shared proxy limits individual uploads to 200 MiB.
