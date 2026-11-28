@@ -73,6 +73,12 @@ be confirmed (for example, Grill is still booting or no locker is ready).
 Nothing is queued. Finally, test from a cold boot and verify off-tailnet access
 cannot unlock Grill.
 
+`unlock` now waits up to 3 seconds for Hyprlock to exit and then refocuses the
+window that was active before the lock (Hyprland otherwise focuses whatever is
+under the cursor). A lock that has not exited by then still returns `202`.
+Moonlight launches use the same helper locally; see
+[moonlight-streaming.md](./moonlight-streaming.md).
+
 ### Grill Local LLM
 
 Network hosts install a `local-llm` lifecycle command for the Tailnet-only

@@ -4,13 +4,34 @@
 
 With `custom.sunshine.fixedStream = true`, Sunshine's user service creates one
 1080p60 headless output named `STREAM` before starting in the Hyprland session.
-No physical monitor or `WOL-FALLBACK` is required. The **Streaming Desktop**
-entry has no prep or cleanup hooks, so quitting does not resize the output.
-The **Steam Big Picture** entry waits for Big Picture, moves its window to
+No physical monitor or `WOL-FALLBACK` is required. Quitting does not resize the
+output. The **Steam Big Picture** entry waits for Big Picture, moves its window to
 `streaming` on `STREAM`, and verifies true fullscreen before starting the stream.
 If the window never appears or placement fails, the tile fails instead of
 opening the bare desktop. Quitting the stream leaves Steam running. Pairings
-and Hyprlock are unchanged; unlock Grill before launching the tile.
+and Hyprlock are unchanged.
+
+Both entries (and the dynamic-mode ones) begin with two shared prep steps:
+
+1. `sunshine-idle-inhibit-start` starts the transient user service
+   `sunshine-stream-idle-inhibit`, which holds a systemd `idle` inhibitor so
+   Hypridle does not lock under the stream (controller-only play does not reset
+   its timer). Quit Application stops it. Sunshine runs no undo on a plain
+   disconnect, so the service also has `RuntimeMaxSec=12h`; until then Grill
+   will not idle-lock. Manual locks (`Super+X`) are unaffected.
+2. `sunshine-unlock` runs `wake-grill/unlock.py --local`. This releases a locked
+   Hyprlock session before the stream starts, so a launch from a cold boot
+   (which autologins into a locked session) needs no separate unlock. No locker
+   is a no-op; a locker that is still starting is retried for 10 seconds, and
+   the tile fails if the lock does not clear. Any paired Moonlight client can
+   therefore unlock Grill: Sunshine pairing is the trust boundary, as the bearer
+   token is for the HTTP unlock. Quitting does not re-lock; Hypridle does that
+   after its normal idle timeout.
+
+Hyprland refocuses the window under the cursor on unlock, not the previously
+focused one. `unlock.py` records the active window before signalling Hyprlock and
+refocuses it by address afterwards, in both the local and SSH/HTTP paths. If
+`hyprctl -j activewindow` is empty while locked, no restore happens.
 
 To test over SSH without rebooting, save and close anything on `STREAM`, stop
 both old user services, then activate with `sudo nixos-rebuild test --flake .#grill`.

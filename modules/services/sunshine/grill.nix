@@ -22,12 +22,51 @@ let
       });
   command = lib.getExe controller;
   nasIP = config.hostSpecs.nas.tailIP;
+  idleInhibitUnit = "sunshine-stream-idle-inhibit";
+  # Controller-only play does not reset Hypridle's timer, so a long stream would
+  # be locked underneath the client. Prep commands cannot hold a process, so
+  # the idle inhibitor lives in a transient user service until Quit Application.
+  # Sunshine does not run undo on a plain disconnect; RuntimeMaxSec is the
+  # safety net that eventually lets Grill idle-lock again.
+  startIdleInhibit = pkgs.writeShellApplication {
+    name = "sunshine-idle-inhibit-start";
+    runtimeInputs = [ pkgs.systemd ];
+    text = ''
+      systemctl --user stop ${idleInhibitUnit}.service 2>/dev/null || true
+      systemd-run --user --collect --quiet --unit=${idleInhibitUnit} \
+        --property=RuntimeMaxSec=12h --property=PartOf=graphical-session.target -- \
+        ${pkgs.systemd}/bin/systemd-inhibit --what=idle --mode=block --who=sunshine \
+        --why='Moonlight stream' ${pkgs.coreutils}/bin/sleep infinity
+    '';
+  };
+  stopIdleInhibit = pkgs.writeShellApplication {
+    name = "sunshine-idle-inhibit-stop";
+    runtimeInputs = [ pkgs.systemd ];
+    text = "systemctl --user stop ${idleInhibitUnit}.service";
+  };
+  # Release a locked Hyprlock session before the stream starts, then put focus
+  # back on the window Hyprland would otherwise drop.
+  unlockSession = pkgs.writeShellScript "sunshine-unlock" ''
+    exec ${pkgs.python3}/bin/python3 -I ${../wake-grill/unlock.py} ${lib.getExe pkgs.hyprlock} --local \
+      --hyprctl ${config.programs.hyprland.package}/bin/hyprctl
+  '';
+  # Ordered first: inhibit idle, so the lock cannot return between unlock and launch.
+  streamAccess = [
+    {
+      do = lib.getExe startIdleInhibit;
+      undo = lib.getExe stopIdleInhibit;
+    }
+    {
+      do = "${unlockSession}";
+      undo = "";
+    }
+  ];
   app =
     name: steam:
     {
       inherit name;
       image-path = if steam then "steam.png" else "desktop.png";
-      prep-cmd = [
+      prep-cmd = streamAccess ++ [
         {
           do = "${command} prepare${lib.optionalString steam " --steam"}";
           undo = "${command} stop";
@@ -126,11 +165,12 @@ in
             {
               name = "Streaming Desktop";
               image-path = "desktop.png";
+              prep-cmd = streamAccess;
             }
             {
               name = "Steam Big Picture";
               image-path = "steam.png";
-              prep-cmd = [
+              prep-cmd = streamAccess ++ [
                 {
                   do = "${lib.getExe steamBigPicture}";
                   undo = "";
