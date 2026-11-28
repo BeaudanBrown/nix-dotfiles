@@ -105,8 +105,8 @@ media call support. Do not promise Signal live calls from deploying MatrixRTC.
 A tailnet-only RTC backend is possible for private participants, but every
 participant must be able to reach it (including media paths). For calls with
 ordinary federated Matrix users outside the tailnet, plan reachable public RTC
-endpoints/media ports with authorization and abuse controls. ntfy being private
-does not require the calling backend to be private.
+endpoints/media ports with authorization and abuse controls. ntfy's exposure
+(public since 2026-11-29) is independent of the calling backend's.
 
 Before implementing, choose public/federated versus tailnet-only calling, confirm
 NAS media capacity and router forwarding, and identify client interoperability

@@ -12,7 +12,10 @@ in
   hostedServices = [
     {
       inherit domain;
-      tailnet = true;
+      # Public so the phone keeps receiving pushes when Tailscale disconnects.
+      # Public DDNS (DNS-only) replaces the tailnet split-DNS record, so tailnet
+      # clients and Synapse on NAS also use the public address (router hairpin).
+      tailnet = false;
       upstreamHost = "127.0.0.1";
       upstreamPort = toString config.custom.ports.assigned.${portKey};
       webSockets = true;
@@ -34,7 +37,8 @@ in
       auth-default-access = "deny-all";
       auth-access = [
         # UnifiedPush application servers cannot authenticate to the distributor.
-        # Tailnet reachability is still required; anonymous subscriptions are denied.
+        # Anyone on the internet may publish to a generated up* topic it knows;
+        # anonymous subscriptions are denied.
         "*:up*:write-only"
         "phone:up*:read-only"
         "phone:test:read-write"
@@ -42,19 +46,23 @@ in
       enable-login = true;
       enable-signup = false;
       enable-reservations = false;
+      # The phone app and Synapse use the API only; serve no web app publicly.
+      web-root = "disable";
       cache-duration = "12h";
       # No attachment storage, Firebase credentials or upstream ntfy.sh forwarding.
       attachment-cache-dir = "";
       upstream-base-url = "";
       # Avoid requiring an active subscriber before accepting a UnifiedPush push.
       visitor-subscriber-rate-limiting = false;
+      # Per-visitor limits keyed on the client IP nginx forwards (behind-proxy).
+      # Hairpinned LAN clients, including Synapse, may share one visitor address,
+      # so the daily cap is generous rather than tight.
+      visitor-request-limit-burst = 60;
+      visitor-request-limit-replenish = "5s";
+      visitor-message-daily-limit = 5000;
+      visitor-subscription-limit = 30;
     };
   };
-
-  # Synapse's HTTP push client blocks CGNAT/private addresses by default. Keep
-  # that blocklist and allow only NAS's tailnet IPv4, not the whole tailnet.
-  # This is IP-scoped, not limited to this hostname, port or URL.
-  services.matrix-synapse.settings.ip_range_whitelist = [ "${config.hostSpec.tailIP}/32" ];
 
   sops.secrets."ntfy/auth-env" = {
     sopsFile = lib.custom.sopsFileForModule __curPos.file;

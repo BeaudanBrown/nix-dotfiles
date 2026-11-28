@@ -1,24 +1,32 @@
-# Tailnet-only ntfy (NAS)
+# Public ntfy (NAS)
 
 ## Scope
 
 NAS hosts `https://ntfy.bepis.lol` for Element X Android UnifiedPush and one
 custom notification topic, `test`. Implementation lives in
 `modules/hosted-services/ntfy/nas.nix`, selected by `generated/imports/nas.nix`.
-No harness/bridge changes, automated alerts, public ntfy ingress, builds or
-activation are part of this change. Runtime/phone acceptance remains operator-owned.
+No harness/bridge changes, automated alerts, builds or activation are part of
+this change. Runtime/phone acceptance remains operator-owned.
 
-Validation on 2026-10-09: NAS system derivation evaluation, focused assertions
-for ACLs/loopback binding/tailnet registration/no public DDNS/Synapse allowlist,
-LSP diagnostics and diff whitespace checks passed. Evaluated ntfy version is
-2.26.0. No secret provisioning, build, activation or live phone tests were run.
+The endpoint is **public** so the phone keeps receiving pushes when Tailscale
+disconnects. It was tailnet-only until 2026-11-29; that version relied on tailnet
+split DNS and a Synapse private-address exception, both now removed.
 
-The existing `hostedServices` helper supplies tailnet DNS, DNS-01 ACME and Nginx
-HTTPS. The backend listens only on an allocated loopback port; no additional
-firewall port or public DDNS registration is added. Nginx supports WebSockets
-and disables response buffering for streaming subscriptions. See
-[tailscale-proxy.md](./tailscale-proxy.md) for the shared TLS ingress boundary.
-Tailnet ACLs must permit the phone to reach NAS TCP/443.
+The existing `hostedServices` helper (with `tailnet = false`) supplies a
+Cloudflare DNS-only (`proxied = false`) DDNS record pointing at NAS's WAN IP,
+DNS-01 ACME and Nginx HTTPS on the normal public listener. The router forwards
+TCP/443 to NAS; nginx terminates TLS itself, so no Cloudflare proxy or tunnel is
+involved. The backend listens only on an allocated loopback port; no additional
+firewall port is added. Nginx supports WebSockets and disables response
+buffering for streaming subscriptions. See [tailscale-proxy.md](./tailscale-proxy.md)
+for the shared TLS ingress boundary.
+
+There is no split horizon: the name is no longer in Headscale or NAS CoreDNS, so
+tailnet clients and NAS itself (including Synapse) resolve the public address and
+reach NAS through router hairpin NAT. Hairpin to another public vhost was
+confirmed from grill on 2026-11-29; it must still be checked from NAS after
+deployment. The vhost also still answers on NAS's tailnet IP, with the same
+access rules.
 
 ## Authentication and persistence
 
@@ -27,9 +35,11 @@ Tailnet ACLs must permit the phone to reach NAS TCP/443.
 - `phone` has read-only access to `up*` UnifiedPush topics and read/write access
   to `test`, but no access to other topics.
 - Anonymous clients have write-only access to `up*`, required by UnifiedPush
-  application servers. They cannot subscribe or access `test`. Any permitted
-  tailnet client knowing a generated push topic can publish to it; tailnet-only
-  ingress is not a replacement for topic authorization.
+  application servers. They cannot subscribe or access `test`. **Anyone on the
+  internet** who knows a generated push topic can publish to it. For Element X
+  this can only cause spurious wake-up pings: the client fetches real message
+  content from the homeserver. Never disclose generated `up...` endpoints.
+- The web app is disabled (`web-root = disable`); only the API is served.
 - The NixOS ntfy module persists the auth database and message cache under
   `/var/lib/ntfy-sh`. Messages are cached for 12 hours; attachments are disabled.
 - No Firebase key or upstream ntfy.sh forwarding is configured. Custom message
@@ -39,35 +49,53 @@ Tailnet ACLs must permit the phone to reach NAS TCP/443.
   ntfy restart. Change the configured hash to rotate the password, then update
   the saved phone credentials. Do not manage this account separately via CLI.
 
-### Synapse private-address exception
+### Rate limiting
 
-Contrary to the initial plan, tailnet-only delivery needs a small Synapse change:
-its HTTP pusher uses the blocklisted HTTP client and the default blocklist includes
-`100.64.0.0/10`. This module adds only NAS's tailnet IPv4 `/32` to
-`ip_range_whitelist`, retaining the default blocklist. It is an **IP-wide**
-exception, not a hostname/path/port restriction: Synapse's affected outbound
-clients can reach other services on that address too. Do not widen it to the
-whole tailnet or disable the blocklist. Existing private runtime extra settings
-were not inspected; ensure they do not override this setting at deployment.
+`behind-proxy = true` makes ntfy use the right-most `X-Forwarded-For` address.
+Nginx terminates TLS from the router forward, so that is the real client IP and
+clients cannot spoof it. Explicit per-visitor limits:
+
+| Setting | Value |
+|---|---|
+| `visitor-request-limit-burst` / `-replenish` | 60 requests, refilled one per 5s |
+| `visitor-message-daily-limit` | 5000 messages |
+| `visitor-subscription-limit` | 30 open subscriptions |
+| `visitor-subscriber-rate-limiting` | off (UnifiedPush pushes need no live subscriber) |
+
+Hairpinned LAN clients (Synapse on NAS, the phone on home Wi-Fi) may appear as
+one visitor address, depending on the router's hairpin NAT. If Synapse pushes
+start returning 429, check which address ntfy logs for it before raising limits;
+exempting a shared router address would exempt the whole LAN. There is no nginx
+rate limiting, fail2ban or geo filtering, matching the other public services.
+
+### Synapse delivery
+
+Synapse's HTTP pusher blocks private and CGNAT addresses (including
+`100.64.0.0/10`) by default. With public DNS, NAS resolves `ntfy.bepis.lol` to
+its WAN IP, which is not blocklisted, so the former `/32` `ip_range_whitelist`
+exception for NAS's tailnet IP was removed and Synapse's default blocklist is
+fully intact. Existing private runtime extra settings were not inspected; ensure
+they do not set their own `ip_range_whitelist`.
 
 Element X's diagnostic loopback sends directly from the phone to the push gateway;
-real message notifications are sent by Synapse. Both the phone and Synapse must
-resolve/reach the tailnet hostname. A successful loopback alone does not prove
-Synapse delivery works. External homeservers without tailnet access cannot use
-this endpoint for their pushers.
+real message notifications are sent by Synapse. A successful loopback alone does
+not prove Synapse delivery works. The registered push URL keeps the same
+hostname, so existing Element X pushers need no re-registration. External
+homeservers can now reach this gateway too, subject to the same `up*` rules.
 
-## Operator-owned secret setup (before deployment)
+## Operator-owned secret setup
 
-Choose a strong unique password and save it in your password manager. Generate
-its bcrypt hash locally using ntfy's interactive command (do not use an online
-hash generator):
+The `phone` account already exists; this change adds no secret. For a new
+password, choose a strong unique password and save it in your password manager.
+Generate its bcrypt hash locally using ntfy's interactive command (do not use an
+online hash generator):
 
 ```sh
 nix shell nixpkgs#ntfy-sh -c ntfy user hash
 ```
 
 The agent does not run this command, see the password/hash, or inspect private
-secret files. Add the following structure to private `secrets/nas.yaml`:
+secret files. The private `secrets/nas.yaml` holds this structure:
 
 ```yaml
 ntfy:
@@ -92,13 +120,17 @@ Commit/push the private secret change, then update only its input here:
 nix flake update sopsSecrets
 ```
 
-No new bot token, Matrix account, or certificate secret is required. Existing
-NAS Cloudflare ACME credentials are reused. See [secrets.md](./secrets.md).
+No bot token, Matrix account or certificate secret is required. Existing NAS
+Cloudflare ACME/DDNS credentials are reused. See [secrets.md](./secrets.md).
 
-## Phone setup (after NAS deployment)
+## Phone setup
 
-1. Keep Tailscale connected. Confirm `https://ntfy.bepis.lol` loads with a valid
-   HTTPS certificate; never disable certificate verification.
+Tailscale is not required. Existing setups keep working once the public record
+resolves (DNS TTL 60s).
+
+1. Confirm `https://ntfy.bepis.lol/v1/health` returns `{"healthy":true}` with a
+   valid HTTPS certificate; never disable certificate verification. The site root
+   no longer serves a web app.
 2. Install the ntfy Android app, preferably its F-Droid build for a Firebase-free
    distributor. The Play build also uses direct connections for self-hosted servers.
 3. In ntfy, use **Settings → Manage Users → Add New User** to enter
@@ -106,10 +138,9 @@ NAS Cloudflare ACME credentials are reused. See [secrets.md](./secrets.md).
    Select this URL as the **UnifiedPush server** in ntfy's settings;
    adding a custom subscription alone does not select the distributor server.
 4. Allow ntfy notifications, background data and unrestricted battery usage.
-   Keep its instant-delivery/background subscription service enabled. Tailscale
-   must also remain able to run in the background.
+   Keep its instant-delivery/background subscription service enabled.
 5. Subscribe to `test` on this server. Publish a test message using ntfy's app,
-   or from a tailnet-connected terminal (curl prompts for the password):
+   or from any terminal (curl prompts for the password):
 
    ```sh
    curl --fail-with-body --user phone \
@@ -120,7 +151,8 @@ NAS Cloudflare ACME credentials are reused. See [secrets.md](./secrets.md).
    Element X should create its own generated `up...` subscription; do not invent
    that topic manually. Verify its selected provider is no longer Firebase.
 7. Rerun Element X's notification tests, then send a real Matrix message from
-   another account/device while the phone is locked. Test both Wi-Fi and mobile.
+   another account/device while the phone is locked. Test Wi-Fi, mobile data
+   with Tailscale disconnected, and a switch between them.
 
 ## Deployment acceptance and rollback
 
@@ -128,36 +160,45 @@ Evaluation-only checks before the operator's build:
 
 ```sh
 nix eval --json .#nixosConfigurations.nas.config.services.ntfy-sh.settings
+nix eval --json .#nixosConfigurations.nas.config.services.cloudflare-dyndns.domains
 nix eval --raw .#nixosConfigurations.nas.config.system.build.toplevel.drvPath
 ```
 
-After secret provisioning, rebuild/deploy NAS using the normal workflow. Check:
+Deploy NAS using the normal workflow, then check:
 
 - `systemctl status ntfy-sh.service` and its journal; no secret material in logs.
-- HTTPS works from the tailnet. From an independent public connection, the ntfy
-  vhost is unavailable even when forcing SNI/Host to this name on NAS's WAN IP.
-- Anonymous access to `/test/json?poll=1` and publishing to `/test` returns 401/403.
+- Public DNS for `ntfy.bepis.lol` returns NAS's WAN IP, grey-cloud (DNS-only).
+- From an off-tailnet connection (mobile data, Tailscale off): HTTPS works with a
+  valid certificate and `/v1/health` is healthy; `/` serves no web app.
+- From NAS itself: `curl -sS https://ntfy.bepis.lol/v1/health` succeeds, proving
+  hairpin NAT and DNS for Synapse.
+- Anonymous access to `/test/json?poll=1` and publishing to `/test` returns 401/403,
+  both on and off the tailnet.
 - Authenticated `phone` access to other custom topics is denied.
 - Anonymous reading of an actual generated `up...` topic is denied; legitimate
   anonymous UnifiedPush delivery is accepted. Never disclose its endpoint.
 - Both Element X loopback and real Synapse notifications pass, including locked
-  screen delivery and recovery after a network change/service restart.
+  screen delivery with Tailscale disconnected and recovery after a network
+  change/service restart.
 - Other NAS public/private websites and existing Firebase pushers still work.
 
-Do not claim live acceptance from evaluation alone. Check DNS from NAS as well
-as the phone; if Synapse cannot resolve this hostname, diagnose the existing
-split-DNS path rather than exposing ntfy publicly.
+Do not claim live acceptance from evaluation alone. If Synapse cannot reach the
+public address from NAS (hairpin NAT unavailable), the fallback is a NAS-local
+DNS record for this name pointing at NAS's tailnet IP **plus** restoring the
+Synapse `/32` exception; `hostedServices` has no option for that split.
 
-For rollback, first select Firebase again in Element X, then remove the ntfy
-module/import and deploy NAS. This also removes the Synapse `/32` exception.
-Retain the database unless explicitly choosing to erase it; clearing data loses
-cached messages/accounts. Add separate publisher credentials and narrow topic
-ACLs before introducing automated alerts; do not reuse the phone password in
-system scripts.
+For rollback to tailnet-only, set `tailnet = true` and restore the Synapse `/32`
+`ip_range_whitelist` exception from git history, then deploy NAS; the DDNS record
+must also be removed from Cloudflare if the DDNS service does not delete it. To
+remove ntfy entirely, first select Firebase again in Element X, then remove the
+module/import and deploy NAS. Retain the database unless explicitly choosing to
+erase it; clearing data loses cached messages/accounts. Add separate publisher
+credentials and narrow topic ACLs before introducing automated alerts; do not
+reuse the phone password in system scripts.
 
 ## Sources
 
-- [ntfy authentication and UnifiedPush ACLs](https://docs.ntfy.sh/config/)
+- [ntfy authentication, UnifiedPush ACLs and rate limiting](https://docs.ntfy.sh/config/)
 - [ntfy Android and instant delivery](https://docs.ntfy.sh/subscribe/phone/)
 - [Synapse configuration](https://element-hq.github.io/synapse/latest/usage/configuration/config_documentation.html#ip_range_whitelist)
 - [Synapse HTTP pusher](https://github.com/element-hq/synapse/blob/develop/synapse/push/httppusher.py)
