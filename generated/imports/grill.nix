@@ -21,6 +21,7 @@
   ../../modules/services/ollama/grill.nix
   ../../modules/services/oneplus-vnc/grill.nix
   ../../modules/services/sunshine/grill.nix
+  ../../modules/services/t3/grill.nix
   ../../modules/services/thought-capture/grill.nix
   ../../modules/system/boot/grill.nix
   ../../modules/system/disko/grill.nix
@@ -80,6 +81,7 @@
   ../../modules/services/litellm/main.nix
   ../../modules/services/synced-state/main.nix
   ../../modules/services/syncthing/main.nix
+  ../../modules/services/t3/main.nix
   ../../modules/triage/main.nix
   ../../modules/apps/brave/work.nix
   ../../modules/apps/element/work.nix

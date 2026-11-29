@@ -1,0 +1,413 @@
+{
+  config,
+  lib,
+  pkgs,
+  inputs,
+  ...
+}:
+let
+  cfg = config.services.t3Trial;
+  dsh = config.services.dshTrial;
+  system = pkgs.stdenv.hostPlatform.system;
+  ai = inputs.nix-ai-tools.packages.${system};
+  workshop = inputs.agent-workshop.packages.${system};
+  agentPage = import ../../cli/agent-page/settings.nix;
+  t3 = cfg.package;
+  pi = cfg.piPackage;
+
+  # Same identity and state root as DSH (see specs/t3-agent-trial.md); each
+  # service keeps its own subdirectories, runtime directory and log.
+  user = "dsh-agent";
+  state = "/var/lib/dsh-agent";
+  t3Home = "${state}/t3";
+  home = "${state}/t3-home";
+  piDir = "${state}/pi";
+  log = "${state}/t3-service.log";
+  unit = "t3-agent";
+  runtimeDirectory = "t3-agent";
+  credential = "/run/credentials/${unit}.service/local-llm-api-key";
+
+  runtime = pkgs.buildEnv {
+    name = "t3-agent-runtime";
+    paths = dsh.runtimePackages ++ [
+      pi
+      pkgs.fd
+    ];
+  };
+  agentFontsConf = pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; };
+  etcSource = name: config.environment.etc.${name}.source;
+
+  hasLocalLlm =
+    lib.hasAttrByPath [ "custom" "localLlm" ] config
+    && lib.hasAttrByPath [ "sops" "secrets" "pi/local_llm_api" ] config;
+  localLlmProvider = import ../../cli/pi-harness/local-llm-provider.nix {
+    inherit lib;
+    localLlm = config.custom.localLlm;
+    # systemd copies the operator's existing key into this unit's private
+    # credentials directory; the sops file itself stays beau-only.
+    apiKey = "!cat ${credential}";
+  };
+
+  # Nix-owned Pi files, bind-mounted read-only into the writable agent dir.
+  # Pi still writes auth.json (Claude OAuth), models-store.json, locks and sessions.
+  piModels = pkgs.writeText "t3-pi-models.json" (
+    builtins.toJSON {
+      providers = lib.optionalAttrs hasLocalLlm { local-llm = localLlmProvider; };
+    }
+  );
+  piSettings = pkgs.writeText "t3-pi-settings.json" (
+    builtins.toJSON {
+      # Claude Pro/Max via Pi's /login; local Qwen stays selectable in T3.
+      defaultProvider = "anthropic";
+      # RPC mode loads no project files without trust; /agent is trusted as a whole.
+      defaultProjectTrust = "always";
+      lastChangelogVersion = pi.version;
+      quietStartup = true;
+      enableAnalytics = false;
+    }
+  );
+  piAgentsMd = pkgs.writeText "t3-pi-AGENTS.md" ''
+    # Agent environment (T3 trial on grill)
+
+    - You run as the unprivileged `dsh-agent` user in a restricted systemd
+      service: no sudo, Docker, personal home directories or host secrets.
+    - Projects live in `/agent`, shared with the operator and synced to other
+      hosts by Syncthing. Follow `/agent/AGENTS.md` for the layout
+      (`<group>/<repo>/main`, task worktrees in `../worktrees/<task>`); T3's own
+      worktrees go in `/agent/.t3-worktrees`. One writing host per project.
+    - Never put secrets or live database storage in `/agent`.
+    - `secretspec run -- <command>` resolves mock values only. Real credentials
+      are deliberately absent; do not try to obtain them.
+    - Enter project toolchains explicitly, e.g. `nix develop -c make test`; there
+      is no automatic direnv. Nix builds run through the daemon as an untrusted user.
+    - Git over SSH works for github.com and git.bepis.lol only (pinned host keys).
+      There is no GitHub API token.
+    - NFS/RPC ports are blocked.
+  '';
+
+  # Policy loads at startup; unknown keys or invalid values stop the server.
+  policy = pkgs.writeText "t3code-policy.json" (
+    builtins.toJSON {
+      schemaVersion = 1;
+      organization = "bepis.lol agent trial";
+      settings = {
+        # Record-adding defaults must be locked, so the Pi instance is locked.
+        "providerInstances.pi" = {
+          value = {
+            driver = "pi";
+            enabled = true;
+            config.enabled = true;
+          };
+          locked = true;
+        };
+        defaultModelSelection = {
+          value = {
+            instanceId = "pi";
+            model = "default";
+          };
+          locked = false;
+        };
+        # Titles/commit messages default to Codex, which is not allowed here.
+        textGenerationModelSelection = {
+          value = {
+            instanceId = "pi";
+            model = "default";
+          };
+          locked = false;
+        };
+        defaultRuntimeMode = {
+          value = "full-access";
+          locked = true;
+        };
+        defaultThreadEnvMode = {
+          value = "local";
+          locked = false;
+        };
+        worktreesDirectory = {
+          value = "/agent/.t3-worktrees";
+          locked = false;
+        };
+        # Pi comes from the Nix pin, not npm.
+        enableProviderUpdateChecks = {
+          value = false;
+          locked = true;
+        };
+        agentFeedback = {
+          value.mode = "off";
+          locked = true;
+        };
+      };
+      limits = {
+        maxRuntimeMode = "full-access";
+        clients = [
+          "local-browser"
+          "remote"
+        ];
+        connect = false;
+        telemetry = false;
+        webhookTasks = false;
+        browserCookieImport = false;
+        updates.mode = "off";
+        providers = {
+          allowedDrivers = [ "pi" ];
+          instances.pi = {
+            locked = true;
+            binaryPath = lib.getExe pi;
+            # maxRuntimeMode makes launch settings admin-owned: pin what Pi needs.
+            environment = [
+              {
+                name = "PI_CODING_AGENT_DIR";
+                value = piDir;
+              }
+              {
+                name = "PI_SKIP_VERSION_CHECK";
+                value = "1";
+              }
+            ];
+          };
+        };
+      };
+    }
+  );
+
+  # Read-only filesystem view, as for DSH (dsh/main.nix): no /home, broad /run
+  # or /var/lib, so private secrets, NFS mounts and privileged sockets stay out.
+  root = pkgs.runCommand "t3-service-root" { } ''
+    mkdir -p "$out"/{agent,bin,usr/bin,etc/ssl/certs,etc/nix,etc/ssh,etc/fonts,etc/t3code,nix/store,nix/var/nix/daemon-socket,proc,sys,dev/dri,tmp,var/tmp,opt/rocm,var/lib/dsh-agent,var/lib/agent-mocks}
+    mkdir -p "$out"/run/{nix/daemon-socket,opengl-driver,opengl-driver-32,systemd/resolve,dsh-git-agent,${runtimeDirectory},credentials}
+    touch "$out"/etc/{hosts,passwd,group,nsswitch.conf,gitconfig} "$out/etc/t3code/policy.json"
+    touch "$out/etc/nix/nix.conf" "$out/etc/ssl/certs/ca-certificates.crt" "$out/etc/fonts/fonts.conf"
+    touch "$out"/etc/ssh/{ssh_config,ssh_known_hosts}
+    touch "$out/dev/kfd" "$out/dev/dri/renderD128" "$out/dev/dri/renderD129"
+    ln -s /run/systemd/resolve/stub-resolv.conf "$out/etc/resolv.conf"
+    ln -s ${pkgs.bashInteractive}/bin/bash "$out/bin/bash"
+    ln -s ${pkgs.bashInteractive}/bin/sh "$out/bin/sh"
+    ln -s ${pkgs.coreutils}/bin/env "$out/usr/bin/env"
+  '';
+  # Never mount from the store template itself (store optimisation can replace
+  # its file entries); copy it to a root-owned, versioned runtime tree.
+  runtimeRoot = "/run/t3-agent-roots/${builtins.baseNameOf (toString root)}";
+  rootRules = pkgs.writeText "t3-root.conf" ''
+    d /run/t3-agent-roots 0755 root root - -
+    C ${runtimeRoot} 0555 root root - ${root}
+  '';
+
+  # Prints a one-time pairing link to the operator's terminal, never to a log.
+  pair = pkgs.writeShellApplication {
+    name = "t3-grill-pair";
+    runtimeInputs = [ pkgs.util-linux ];
+    text = ''
+      if [ "$(id -u)" -ne 0 ]; then
+        exec /run/wrappers/bin/sudo "$0" "$@"
+      fi
+      cd /
+      umask 0007
+      exec runuser -u ${user} -g agent-workspace -- env -i HOME=${home} PATH=${runtime}/bin \
+        T3CODE_HOME=${t3Home} DO_NOT_TRACK=1 \
+        ${lib.getExe t3} auth pairing create --base-dir ${t3Home} \
+        --base-url https://${cfg.hostname} --ttl 15m --label "''${1:-paired device}"
+    '';
+  };
+in
+{
+  options.services.t3Trial = {
+    enable = lib.mkEnableOption "the T3 Code + Pi trial as the DSH agent identity";
+    package = lib.mkOption {
+      type = lib.types.package;
+      # Only Pi: no Codex, Claude Code, Cursor, Grok or OpenCode in the closure.
+      default = ai.t3code.override { providerPackages = [ pi ]; };
+    };
+    piPackage = lib.mkOption {
+      type = lib.types.package;
+      default = ai.pi;
+    };
+    hostname = lib.mkOption {
+      type = lib.types.str;
+      default = "t3.bepis.lol";
+    };
+    listenAddress = lib.mkOption {
+      type = lib.types.str;
+      default = "127.0.0.1";
+      description = "Concrete bind address; non-loopback listeners require an ingress guard.";
+    };
+    port = lib.mkOption {
+      type = lib.types.port;
+      default = 3773;
+    };
+  };
+
+  config = lib.mkIf cfg.enable {
+    assertions = [
+      {
+        # Shares the identity, NFS egress guard and agent slice set up by DSH.
+        assertion = dsh.enable;
+        message = "services.t3Trial reuses the DSH trial identity and guards; enable services.dshTrial.";
+      }
+      {
+        assertion = cfg.port != dsh.port;
+        message = "T3 and DSH need different ports.";
+      }
+    ];
+
+    environment.systemPackages = [ pair ];
+
+    systemd.tmpfiles.rules = [
+      "d ${t3Home} 0700 ${user} ${user} - -"
+      "d ${home} 0700 ${user} ${user} - -"
+      "d ${piDir} 0700 ${user} ${user} - -"
+      "f ${log} 0600 ${user} ${user} - -"
+    ];
+    services.logrotate.settings.t3-agent = {
+      files = log;
+      frequency = "weekly";
+      rotate = 4;
+      missingok = true;
+      notifempty = true;
+      copytruncate = true;
+      su = "${user} ${user}";
+    };
+
+    systemd.services.t3-prepare-root = {
+      description = "Prepare the root-owned T3 mount tree";
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${pkgs.systemd}/bin/systemd-tmpfiles --create ${rootRules}";
+      };
+    };
+
+    systemd.services.${unit} = {
+      description = "T3 Code + Pi development agent (trial)";
+      wantedBy = [ "multi-user.target" ];
+      wants = [ "network-online.target" ];
+      after = [
+        "network-online.target"
+        "systemd-tmpfiles-setup.service"
+        "t3-prepare-root.service"
+        "systemd-resolved.service"
+        "dsh-nfs-deny.service"
+      ];
+      requires = [
+        "t3-prepare-root.service"
+        "dsh-nfs-deny.service"
+        "systemd-resolved.service"
+      ];
+      environment = {
+        HOME = home;
+        XDG_RUNTIME_DIR = "/run/${runtimeDirectory}";
+        SHELL = "/bin/bash";
+        PATH = lib.mkForce "${runtime}/bin";
+        T3CODE_HOME = t3Home;
+        T3CODE_TERMINAL_SHELL = "/bin/bash";
+        T3CODE_TELEMETRY_ENABLED = "false";
+        DO_NOT_TRACK = "1";
+        PI_CODING_AGENT_DIR = piDir;
+        PI_SKIP_VERSION_CHECK = "1";
+        AGENT_PAGE_OUT_DIR = agentPage.outDir;
+        AGENT_PAGE_MAX_BYTES = toString agentPage.maxBytes;
+        NIX_REMOTE = "daemon";
+        NIX_CONF_DIR = "/etc/nix";
+        GIT_CONFIG_NOSYSTEM = "1";
+        GIT_CONFIG_GLOBAL = "/etc/gitconfig";
+        SSL_CERT_FILE = "/etc/ssl/certs/ca-certificates.crt";
+        NIX_SSL_CERT_FILE = "/etc/ssl/certs/ca-certificates.crt";
+      };
+      serviceConfig = {
+        Type = "simple";
+        User = user;
+        # As for DSH: keep the shared group on atomically replaced files.
+        Group = "agent-workspace";
+        UMask = "0007";
+        Slice = "agents.slice";
+        RootDirectory = runtimeRoot;
+        RuntimeDirectory = runtimeDirectory;
+        RuntimeDirectoryMode = "0700";
+        MountAPIVFS = true;
+        WorkingDirectory = home;
+        LoadCredential = lib.optional hasLocalLlm "local-llm-api-key:${
+          config.sops.secrets."pi/local_llm_api".path
+        }";
+        ExecStart = "${lib.getExe t3} serve --host ${cfg.listenAddress} --port ${toString cfg.port} --base-dir ${t3Home}";
+        Restart = "on-failure";
+        RestartSec = 5;
+        KillMode = "control-group";
+        TimeoutStopSec = 30;
+        # Startup prints a pairing token: keep output out of the shared journal.
+        StandardOutput = "append:${log}";
+        StandardError = "append:${log}";
+        NoNewPrivileges = true;
+        CapabilityBoundingSet = "";
+        AmbientCapabilities = "";
+        ProtectSystem = "strict";
+        ProtectHome = false;
+        InaccessiblePaths = [
+          "-/home"
+          "-/root"
+        ];
+        PrivateTmp = true;
+        PrivateDevices = true;
+        ProtectProc = "invisible";
+        ProcSubset = "all";
+        ProtectKernelTunables = true;
+        ProtectKernelModules = true;
+        ProtectKernelLogs = true;
+        ProtectControlGroups = true;
+        RestrictSUIDSGID = false;
+        RestrictRealtime = true;
+        # Unlike DSH: user namespaces let T3's headless Chromium keep its own
+        # sandbox. The boundary here is secret access, not kernel exposure.
+        RestrictNamespaces = false;
+        RestrictAddressFamilies = [
+          "AF_UNIX"
+          "AF_INET"
+          "AF_INET6"
+          "AF_NETLINK"
+        ];
+        TasksMax = 4096;
+        ReadWritePaths = [
+          "/agent"
+          state
+          "/var/lib/agent-mocks"
+        ];
+        BindPaths = [
+          "/agent"
+          state
+          "/var/lib/agent-mocks"
+        ]
+        ++ lib.optionals dsh.gpu [
+          "-/dev/kfd"
+          "-/dev/dri/renderD128"
+          "-/dev/dri/renderD129"
+        ];
+        BindReadOnlyPaths = [
+          "${agentFontsConf}:/etc/fonts/fonts.conf"
+          "${etcSource "dsh-agent/ssh/ssh_config"}:/etc/ssh/ssh_config"
+          "${etcSource "dsh-agent/ssh/known_hosts"}:/etc/ssh/ssh_known_hosts"
+          "/nix/store"
+          "/nix/var/nix/daemon-socket"
+          "/run/systemd/resolve"
+          "/etc/hosts"
+          "/etc/passwd"
+          "/etc/group"
+          "/etc/nsswitch.conf"
+          "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt:/etc/ssl/certs/ca-certificates.crt"
+          "/etc/dsh-agent/gitconfig:/etc/gitconfig"
+          "/etc/dsh-agent/nix.conf:/etc/nix/nix.conf"
+          "${policy}:/etc/t3code/policy.json"
+          "${piModels}:${piDir}/models.json"
+          "${piSettings}:${piDir}/settings.json"
+          "${piAgentsMd}:${piDir}/AGENTS.md"
+          "${workshop.skills}:${piDir}/skills"
+        ]
+        ++ lib.optionals dsh.gpu [
+          "-/run/opengl-driver"
+          "-/run/opengl-driver-32"
+          "-/opt/rocm"
+        ];
+        DeviceAllow = lib.optionals dsh.gpu [
+          "char-drm rw"
+          "/dev/kfd rw"
+        ];
+      };
+    };
+  };
+}

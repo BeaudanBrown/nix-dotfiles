@@ -68,6 +68,7 @@
   ../../modules/services/litellm/main.nix
   ../../modules/services/synced-state/main.nix
   ../../modules/services/syncthing/main.nix
+  ../../modules/services/t3/main.nix
   ../../modules/triage/main.nix
   ../../modules/apps/brave/work.nix
   ../../modules/apps/element/work.nix

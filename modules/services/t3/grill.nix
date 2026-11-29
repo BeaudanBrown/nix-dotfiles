@@ -1,0 +1,61 @@
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+let
+  cfg = config.services.t3Trial;
+  port = toString cfg.port;
+  nasIP = config.hostSpecs.nas.tailIP;
+  gitAgentDir = "/run/dsh-git-agent";
+in
+{
+  services.t3Trial = {
+    enable = true;
+    listenAddress = config.hostSpec.tailIP;
+  };
+
+  # Same pinned, GitHub/Forgejo-only signer socket as DSH (one shared identity).
+  systemd.services.t3-agent = {
+    wants = [ "tailscaled.service" ];
+    environment.SSH_AUTH_SOCK = config.systemd.services.dsh-agent.environment.SSH_AUTH_SOCK;
+    serviceConfig.BindReadOnlyPaths = [ gitAgentDir ];
+    after = [
+      "tailscaled.service"
+      "dsh-git-agent.socket"
+      "t3-backend-guard.service"
+    ];
+    requires = [
+      "t3-backend-guard.service"
+      "dsh-git-agent.socket"
+    ];
+  };
+
+  # tailscale0 is otherwise trusted: admit the backend only from NAS's ingress.
+  systemd.services.t3-backend-guard = {
+    before = [ "t3-agent.service" ];
+    path = [ pkgs.nftables ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+    };
+    script = ''
+      nft list table inet t3_backend >/dev/null 2>&1 || nft add table inet t3_backend
+      nft -f - <<'EOF'
+      flush table inet t3_backend
+      add chain inet t3_backend input { type filter hook input priority -10; policy accept; }
+      add rule inet t3_backend input tcp dport ${port} iifname != "tailscale0" drop
+      add rule inet t3_backend input meta nfproto ipv6 tcp dport ${port} drop
+      add rule inet t3_backend input tcp dport ${port} ip saddr != ${nasIP} drop
+      EOF
+    '';
+  };
+
+  assertions = [
+    {
+      assertion = lib.hasPrefix "${gitAgentDir}/" config.systemd.services.dsh-agent.environment.SSH_AUTH_SOCK;
+      message = "T3 reuses the DSH Git signer socket under ${gitAgentDir}.";
+    }
+  ];
+}

@@ -26,12 +26,17 @@ let
         ../modules/services/agent-workspace/main.nix
         ../modules/cli/secretspec/main.nix
         ../modules/services/dsh/main.nix
+        ../modules/services/t3/main.nix
         {
           imports =
-            lib.optional enabled ../modules/services/dsh/grill.nix
+            lib.optionals enabled [
+              ../modules/services/dsh/grill.nix
+              ../modules/services/t3/grill.nix
+            ]
             ++ lib.optionals (name == "nas") [
               ../modules/hosted-services/server.nix
               ../modules/services/dsh/nas.nix
+              ../modules/services/t3/nas.nix
               ../modules/services/docker-registry/nas.nix
             ];
         }
@@ -258,8 +263,64 @@ assert sc.Group == "agent-workspace" && grill.users.users.dsh-agent.group == "ds
 assert sc.UMask == "0007" && sc.RuntimeDirectoryMode == "0700";
 assert grill.systemd.services.dsh-agent.environment.GIT_CONFIG_GLOBAL == "/etc/gitconfig";
 assert lib.hasInfix "directory = /agent/*" grill.environment.etc."dsh-agent/gitconfig".text;
-assert sc.MemoryHigh == "85%" && sc.MemoryMax == "90%" && sc.TasksMax == 4096;
-assert sc.RestrictNamespaces && sc.PrivateDevices && sc.ProtectHome;
+# Memory/CPU/IO budgets are shared with T3 on one slice, not per unit.
+assert sc.Slice == "agents.slice" && !(sc ? MemoryMax) && sc.TasksMax == 4096;
+assert
+  grill.systemd.slices.agents.sliceConfig == {
+    MemoryHigh = "85%";
+    MemoryMax = "90%";
+    CPUWeight = 50;
+    IOWeight = 50;
+  };
+# T3 trial: same identity, its own root, runtime dir, log, port guard and proxy.
+let
+  t3 = grill.systemd.services.t3-agent;
+  t3sc = t3.serviceConfig;
+  t3vhost = nas.services.nginx.virtualHosts."t3.bepis.lol";
+in
+assert t3sc.User == "dsh-agent" && t3sc.Group == "agent-workspace" && t3sc.UMask == "0007";
+assert t3sc.Slice == "agents.slice" && t3sc.NoNewPrivileges && t3sc.CapabilityBoundingSet == "";
+# Deliberate difference from DSH: Chromium keeps its own user-namespace sandbox.
+assert !t3sc.RestrictNamespaces && sc.RestrictNamespaces;
+assert lib.hasPrefix "/run/t3-agent-roots/" t3sc.RootDirectory;
+assert t3sc.RuntimeDirectory == "t3-agent" && t3sc.RuntimeDirectory != sc.RuntimeDirectory;
+assert t3sc.StandardOutput == "append:/var/lib/dsh-agent/t3-service.log";
+assert lib.hasInfix "serve --host 100.64.0.2 --port 3773 --base-dir /var/lib/dsh-agent/t3" t3sc.ExecStart;
+assert lib.all (u: lib.elem u t3.requires) [
+  "dsh-nfs-deny.service"
+  "t3-prepare-root.service"
+  "t3-backend-guard.service"
+  "dsh-git-agent.socket"
+];
+assert t3.environment.SSH_AUTH_SOCK == grill.systemd.services.dsh-agent.environment.SSH_AUTH_SOCK;
+assert t3.environment.DO_NOT_TRACK == "1" && t3.environment.PI_CODING_AGENT_DIR == "/var/lib/dsh-agent/pi";
+# No local LLM in this fixture: no credential is requested.
+assert t3sc.LoadCredential == [ ];
+assert lib.any (m: lib.hasSuffix ":/etc/t3code/policy.json" m) t3sc.BindReadOnlyPaths;
+assert lib.any (m: lib.hasSuffix ":/var/lib/dsh-agent/pi/settings.json" m) t3sc.BindReadOnlyPaths;
+assert !(lib.elem "/home" t3sc.BindPaths) && !(lib.elem "/run" t3sc.BindPaths);
+assert lib.hasInfix "tcp dport 3773 ip saddr != 100.64.0.1 drop" grill.systemd.services.t3-backend-guard.script;
+assert lib.all (c: !(c.systemd.services ? t3-agent)) [
+  nas
+  t480
+  laptop
+];
+assert
+  grill.services.t3Trial.package.version == inputs.nix-ai-tools.packages.x86_64-linux.t3code.version;
+assert t3vhost.listenAddresses == [ "100.64.0.1" ];
+assert t3vhost.locations."/".proxyPass == "http://100.64.0.2:3773";
+assert t3vhost.locations."/".proxyWebsockets && t3vhost.locations."/".recommendedProxySettings;
+assert lib.hasInfix "access_log off;" t3vhost.extraConfig;
+assert lib.hasInfix "proxy_read_timeout 3600s;" t3vhost.locations."/".extraConfig;
+assert !(lib.hasInfix "timeout 600s;" t3vhost.locations."/".extraConfig);
+assert !(lib.elem "t3.bepis.lol" nas.services.cloudflare-dyndns.domains);
+# ProtectHome would mask the private /run/user alias; /home and /root are
+# made inaccessible explicitly instead.
+assert sc.RestrictNamespaces && sc.PrivateDevices && !sc.ProtectHome;
+assert lib.all (p: lib.elem p sc.InaccessiblePaths && lib.elem p t3sc.InaccessiblePaths) [
+  "-/home"
+  "-/root"
+];
 assert sc.CapabilityBoundingSet == "";
 assert lib.hasPrefix "/run/dsh-agent-roots/" sc.RootDirectory;
 assert lib.elem "dsh-prepare-root.service" grill.systemd.services.dsh-agent.requires;
@@ -315,6 +376,9 @@ assert
   ingressUnit = nas.systemd.units."nginx.service".unit;
   passthroughIngressUnit = nasPassthrough.systemd.units."nginx.service".unit;
   backendGuardUnit = grill.systemd.units."dsh-backend-guard.service".unit;
+  t3Unit = grill.systemd.units."t3-agent.service".unit;
+  t3PackageDrv = grill.services.t3Trial.package.drvPath;
+  t3BackendGuardUnit = grill.systemd.units."t3-backend-guard.service".unit;
   limitations = [
     "no build"
     "no host activation"

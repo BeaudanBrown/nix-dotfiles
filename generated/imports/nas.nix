@@ -56,6 +56,7 @@
   ../../modules/services/stt/nas.nix
   ../../modules/services/sunshine/nas.nix
   ../../modules/services/syncthing/nas.nix
+  ../../modules/services/t3/nas.nix
   ../../modules/services/tailscale-proxy/nas.nix
   ../../modules/services/tailscale/nas.nix
   ../../modules/services/vaultwarden/nas.nix
@@ -118,6 +119,7 @@
   ../../modules/services/litellm/main.nix
   ../../modules/services/synced-state/main.nix
   ../../modules/services/syncthing/main.nix
+  ../../modules/services/t3/main.nix
   ../../modules/triage/main.nix
   ../../modules/hosted-services/server.nix
   ../../modules/system/ports/server.nix

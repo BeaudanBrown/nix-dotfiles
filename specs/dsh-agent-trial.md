@@ -11,8 +11,9 @@ remain pending. This does not replace Pi, tmux or Matrix or change sleep policy.
 - `main` supplies `/agent`, the `agent-workspace` group, Syncthing and SecretSpec
   on grill, NAS, t480 and laptop. There is no automatic project migration.
 - Only grill enables `services.dshTrial`. It runs Numtide's `dsh` as `dsh-agent`,
-  at boot, with restart-on-failure. `nix-ai-tools` pins 0.2.2-rc.4; to upgrade,
-  `nix flake update nix-ai-tools` and repeat the smoke test. The separate tools
+  at boot, with restart-on-failure. `nix-ai-tools` pins 0.2.2-rc.5 (bumped from rc.4 together with the
+  [T3 trial](./t3-agent-trial.md)'s t3code/pi); to upgrade,
+  `nix flake update nix-ai-tools` and repeat both smoke tests. The separate tools
   nixpkgs input still supplies SecretSpec.
 - DSH initializes its own stock `web` profile and owns settings and credentials.
   No seed files or home-level patch mount. Live reload uses the upstream default.
@@ -60,8 +61,9 @@ remain pending. This does not replace Pi, tmux or Matrix or change sleep policy.
   renewed review; do not claim arbitrary hostile-service isolation.
 - AMD `/dev/kfd` and renderD128/renderD129 are optional device binds; no card,
   input or desktop sockets are passed. GPU functionality is not yet exercised.
-- Limits: MemoryHigh 85%, MemoryMax 90%, TasksMax 4096, CPU/IO weight 50.
-  No hard CPU quota. Nix daemon/build work and VRAM are outside these limits.
+- Limits: TasksMax 4096 per unit. MemoryHigh 85%, MemoryMax 90% and CPU/IO
+  weight 50 are set once on the shared `agents.slice`, which also holds the T3
+  trial, so both agents together stay within one budget. No hard CPU quota. Nix daemon/build work and VRAM are outside these limits.
   Verify grill's real workload/headroom before activation; t480 is not evidence.
 - Networking otherwise remains open. The existing PostgreSQL `trust` policy and
   thought-capture service access are explicitly accepted unchanged. Do not add
@@ -204,8 +206,9 @@ checks, not established by configuration evaluation. In Settings → Models sele
 provider card. The plugin supplies the web controls; DSH owns the OAuth flow
 and credential store. Do not reset private state when adding this plugin.
 `modules/services/dsh/codex-oauth.nix` adapts the pinned alpha plugin's Typert
-codec descriptors for rc.4; re-test both host registration and browser controls
-before upgrading either package.
+codec descriptors for rc.4 and is unchanged for rc.5; its build-time match count
+and the VM smoke test guard the rc.5 bump, but re-test both host registration and
+browser controls after activation and before upgrading either package again.
 
 ## One SecretSpec workflow, two stores
 

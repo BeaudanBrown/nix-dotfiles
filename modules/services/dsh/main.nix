@@ -50,24 +50,26 @@ let
     exec ${pkgs.python3}/bin/python3 ${../../cli/secretspec/agent_provider.py} \
       ${tools.secretspec}/bin/secretspec "$@"
   '';
+  # Shared with the T3 trial, which runs as the same identity.
+  runtimePackages = [
+    mockCli
+    pkgs.bashInteractive
+    pkgs.coreutils
+    pkgs.diffutils
+    pkgs.procps
+    pkgs.util-linux
+    pkgs.findutils
+    pkgs.gnugrep
+    pkgs.gnused
+    pkgs.gitMinimal
+    pkgs.openssh
+    pkgs.ripgrep
+    pkgs.nix
+    workshop.agent-page
+  ];
   runtime = pkgs.buildEnv {
     name = "dsh-agent-runtime";
-    paths = [
-      mockCli
-      pkgs.bashInteractive
-      pkgs.coreutils
-      pkgs.diffutils
-      pkgs.procps
-      pkgs.util-linux
-      pkgs.findutils
-      pkgs.gnugrep
-      pkgs.gnused
-      pkgs.gitMinimal
-      pkgs.openssh
-      pkgs.ripgrep
-      pkgs.nix
-      workshop.agent-page
-    ];
+    paths = runtimePackages;
   };
   connectionPatch = pkgs.writeText "dsh-host.patch.yml" (
     builtins.toJSON [
@@ -164,6 +166,13 @@ in
       default = 3080;
     };
     gpu = lib.mkEnableOption "AMD compute devices (no display/input sockets)";
+    runtimePackages = lib.mkOption {
+      type = lib.types.listOf lib.types.package;
+      internal = true;
+      readOnly = true;
+      default = runtimePackages;
+      description = "Base agent PATH (shell tools, Git, Nix, mock SecretSpec), shared with the T3 trial.";
+    };
     gitSshAddArgs = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       internal = true;
@@ -230,6 +239,17 @@ in
       su = "dsh-agent dsh-agent";
     };
     users.users.dsh-agent.extraGroups = lib.optional cfg.gpu "render";
+    # One budget for every agent service (DSH and the T3 trial), not one each:
+    # separate 90% caps would let them jointly exhaust the host.
+    systemd.slices.agents = {
+      description = "Shared resource budget for development agents";
+      sliceConfig = {
+        MemoryHigh = "85%";
+        MemoryMax = "90%";
+        CPUWeight = 50;
+        IOWeight = 50;
+      };
+    };
     # Materialise before namespace setup, including on switch/rollback (not just
     # at boot). A changed template gets a new directory; never replace a live one.
     systemd.services.dsh-prepare-root = {
@@ -332,11 +352,9 @@ in
           "AF_INET"
           "AF_INET6"
         ];
-        MemoryHigh = "85%";
-        MemoryMax = "90%";
+        # Memory, CPU and IO budgets live on the shared slice (with the T3 trial).
+        Slice = "agents.slice";
         TasksMax = 4096;
-        CPUWeight = 50;
-        IOWeight = 50;
         ReadWritePaths = [
           "/agent"
           state

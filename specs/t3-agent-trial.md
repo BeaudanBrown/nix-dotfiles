@@ -1,0 +1,185 @@
+# Grill T3 Code + Pi trial
+
+Status: implemented and evaluated (2026-11-29), not built or activated. Runs
+alongside the [DSH trial](./dsh-agent-trial.md), which stays unchanged apart from
+the shared slice and the rc.5 bump. Notifications, multi-host, a GitHub API token
+and Orca are out of scope.
+
+## Architecture and scope
+
+- [T3 Code](https://github.com/pingdotgg/t3code) is a control plane: its server
+  owns threads, terminals, Git and state, and drives **Pi** as the only agent.
+  Pi does the model work. Both come from the same `nix-ai-tools` pin as DSH
+  (t3code 0.1.13, pi 1.7.0); `nix flake update nix-ai-tools` upgrades all three.
+  T3 is built with `providerPackages = [ pi ]`, so no other agent CLI is installed.
+- Modules: `modules/services/t3/{main,grill,nas}.nix`. Only grill sets
+  `services.t3Trial.enable`; it asserts `services.dshTrial.enable` because it
+  reuses DSH's identity, NFS guard, Git signer and slice.
+- Unit `t3-agent.service` runs `t3 serve --host <grill tailIP> --port 3773
+  --base-dir /var/lib/dsh-agent/t3` at boot with restart-on-failure.
+
+## Identity and isolation
+
+T3 runs as **`dsh-agent`** (group `agent-workspace`, UMask 0007), the same
+autonomous identity as DSH. A full T3 session equals a shell as that user, so the
+two trials can read each other's state and credentials; this is accepted.
+Separate per service:
+
+| | DSH | T3 |
+|---|---|---|
+| State | `/var/lib/dsh-agent/{home,dsh}` | `/var/lib/dsh-agent/{t3,t3-home,pi}` |
+| Runtime dir | `/run/dsh-agent` (+ `/run/user` alias) | `/run/t3-agent` (no alias) |
+| Root tree | `/run/dsh-agent-roots/…` | `/run/t3-agent-roots/…` |
+| Log | `service.log` | `t3-service.log` (private; weekly copytruncate) |
+| Port / guard | 3080, `inet dsh_backend` | 3773, `inet t3_backend` |
+
+The filesystem view, mounts, capabilities and NFS rules match DSH (see its spec):
+writable `/agent`, `/var/lib/dsh-agent`, `/var/lib/agent-mocks`; read-only store,
+daemon socket, resolver and GPU paths; no `/home`, `/root`, host secrets, Docker
+or display sockets. The `meta skuid` NFS/RPC egress rule already covers T3
+because it matches the UID. **One deliberate difference:** `RestrictNamespaces`
+is off for T3 so its headless Chromium keeps its own sandbox. The threat model
+here is accidental access to operator secrets, not kernel exposure; DSH keeps
+namespaces blocked. `AF_NETLINK` is also allowed for interface discovery.
+
+Both units run in **`agents.slice`**: MemoryHigh 85%, MemoryMax 90%, CPU/IO
+weight 50 for the two agents together; TasksMax 4096 per unit.
+
+## Nix-owned policy and config
+
+`/etc/t3code/policy.json` (bind-mounted) is T3's managed policy. It loads at
+startup and **unknown keys or invalid values stop the server**, so check the log
+after upgrades. It locks or sets:
+
+- Providers: only the `pi` driver, its instance enabled and locked, binary pinned
+  to the store path, with `PI_CODING_AGENT_DIR` and `PI_SKIP_VERSION_CHECK`.
+- `maxRuntimeMode` and `defaultRuntimeMode` full access (locked); this also makes
+  provider launch settings admin-owned. Permissions are not a sandbox.
+- Off: T3 Connect, telemetry, webhooks, browser cookie import, agent feedback,
+  provider update checks; update mode `off` (Nix owns versions). Clients:
+  `local-browser` and `remote` (the NAS proxy).
+- Defaults (unlocked): new threads use Pi's default model, work in place
+  (`defaultThreadEnvMode = local`), and T3-created worktrees go to
+  `/agent/.t3-worktrees`. Text generation (titles, commit messages) also uses Pi.
+
+Environment also sets `DO_NOT_TRACK=1` and `T3CODE_TELEMETRY_ENABLED=false`.
+
+Pi's agent directory `/var/lib/dsh-agent/pi` stays writable (`auth.json`,
+`models-store.json`, locks, sessions). Read-only binds over it:
+
+- `models.json`: the grill llama.cpp provider only (no LiteLLM), built by the same
+  `modules/cli/pi-harness/local-llm-provider.nix` as the operator's Pi.
+- `settings.json`: `defaultProvider = anthropic`, `defaultProjectTrust = always`
+  (all of `/agent` is trusted, matching direnv and Git), analytics off.
+  Pi tolerates a read-only settings file; T3 model switches don't persist to it.
+- `AGENTS.md`: environment rules (no sudo, shared `/agent`, mock SecretSpec,
+  `nix develop`, Git hosts, no GitHub API token).
+- `skills/`: the pinned agent-workshop skills, as for DSH.
+
+The local LLM key is the **existing** `pi/local_llm_api` secret, delivered with
+`LoadCredential` to `/run/credentials/t3-agent.service/local-llm-api-key` and read
+by Pi via `!cat`. The SOPS file stays owned by beau; any code running as the
+agent can read the credential while the unit runs.
+
+## Access, pairing and model login
+
+`https://t3.bepis.lol/`, **tailnet only**:
+
+```text
+Tailnet browser/app -> NAS nginx (t3.bepis.lol) -> grill tailIP:3773 -> T3
+```
+
+NAS registers a `hostedServices` entry with `tailnet = true` and WebSockets. The
+vhost keeps the recommended proxy headers (T3 derives https URLs from
+`X-Forwarded-Proto` and requires Origin to match Host), disables access/error
+logs (pairing links carry tokens) and raises timeouts to 3600s. Unlike DSH there
+is no cookie rewriting or 401 retry page. Grill's `t3-backend-guard` admits port
+3773 only on tailscale0 from NAS's tailnet IPv4.
+
+Pair each device (browser, phone app, desktop app) once. On grill:
+
+```sh
+t3-grill-pair "phone"   # re-execs via sudo; runs as dsh-agent
+```
+
+It prints a one-time `https://t3.bepis.lol/pair#token=…` link (15 minute TTL) to
+the terminal only. Treat it as a password. Sessions unused for 30 days need
+re-pairing; revoke under Settings → Sharing & access. The server also prints a
+startup token into the private `t3-service.log`.
+
+Claude: in a T3 terminal run `pi`, then `/login` → Anthropic → **Copy code login
+(headless)**; tokens go to Pi's `auth.json`. Keep Anthropic **extra usage
+disabled** on the account so any third-party billing classification fails
+visibly; the operator checks plan-vs-extra usage manually. The local Qwen model
+is selectable in the T3 model picker.
+
+## Projects and worktrees
+
+Add projects in the UI as `/agent/<group>/<repo>/main` (no automatic
+registration). Threads work in that checkout by default; existing
+`worktrees/<task>` checkouts can be reused via **New thread in this worktree**.
+T3's own worktrees use its fixed scheme
+`/agent/.t3-worktrees/<repo>/<branch>-<hash>` and sync like the rest of `/agent`.
+Worktrees of one repo group into a single sidebar project by Git remote.
+
+## Evidence and acceptance gate
+
+Evaluation-only checks (no private fleet secrets in the fixture):
+
+```sh
+nix eval --impure --json --file tests/dsh-trial.nix     # DSH + T3 wiring
+nix eval --raw .#nixosConfigurations.grill.config.system.build.toplevel.drvPath
+nix eval --raw .#nixosConfigurations.nas.config.system.build.toplevel.drvPath
+```
+
+Operator builds, in order (stop at the first failure):
+
+```sh
+nix build --impure --file tests/dsh-smoke.nix --no-link   # DSH rc.5 + codex-oauth patch
+nix build --impure --file tests/t3-smoke.nix --no-link    # T3 policy, mounts, pairing
+just deploy nas
+sudo nixos-rebuild switch --flake .#grill
+```
+
+The T3 VM test boots the real package under the restricted unit with fresh
+state. It checks that the policy is accepted (the port opens), the read-only
+mounts, the slice, user namespaces, the Pi config and skills, and the pairing
+helper output, then restarts the service. It has no Internet, NAS, GPU, local
+LLM or Anthropic account.
+
+After activation, record:
+
+1. `systemctl status t3-agent`; the policy is accepted and there are no secrets
+   in the journal.
+2. Pair a desktop browser and the phone app via `t3-grill-pair`. Off-tailnet
+   access to `t3.bepis.lol` and direct access to grill:3773 from other peers are
+   refused.
+3. Pi `/login` to Anthropic; a thread runs `pwd` in an `/agent` project. Restart
+   `t3-agent` and run another turn without signing in again.
+4. A local-Qwen turn (wakes llama.cpp on demand).
+5. `ssh -T git@github.com` from a T3 terminal uses the shared signer.
+6. T3's browser opens a page (Chromium sandbox on), and a T3 worktree lands in
+   `/agent/.t3-worktrees` with `agent-workspace` group access.
+7. DSH still works at `dsg.bepis.lol` after the rc.5 bump and slice change.
+
+## Rollback
+
+Set `services.t3Trial.enable = false` on grill (or revert the branch) and
+redeploy NAS and grill. State stays in `/var/lib/dsh-agent/{t3,t3-home,pi}` and
+`t3-service.log`; remove it manually only if discarding the trial. The shared
+slice and DSH rc.5 are separate decisions: revert `flake.lock` to return DSH to rc.4.
+
+## Unverified
+
+- The policy has not been run through `t3 policy check`; the VM test is the first
+  real validation.
+- Whether T3 needs network at startup (it fetches a model manifest from GitHub).
+- Exact Anthropic billing for Pi via T3 (operator-checked).
+
+## Sources
+
+- [T3 managed policy](https://github.com/pingdotgg/t3code/blob/v0.1.13/docs/user/managed-policy.md),
+  [remote access](https://github.com/pingdotgg/t3code/blob/v0.1.13/docs/user/remote-access.md),
+  [Pi provider](https://github.com/pingdotgg/t3code/blob/v0.1.13/docs/user/providers-pi.md)
+- [Pi settings](https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/docs/settings.md),
+  [security/trust](https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/docs/security.md)
