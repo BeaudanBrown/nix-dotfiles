@@ -10,59 +10,9 @@ let
   piHarnessPackage = inputs.pi-harness.packages.${pkgs.stdenv.hostPlatform.system}.default;
   localLlm = config.custom.localLlm;
   hasLocalLlmSecret = lib.hasAttrByPath [ "sops" "secrets" "pi/local_llm_api" ] config;
-  localLlmModels =
-    localLlm.models
-    |> lib.mapAttrsToList (
-      modelId: model:
-      {
-        id = modelId;
-        name = model.displayName;
-        inherit (model)
-          contextWindow
-          input
-          maxTokens
-          reasoning
-          ;
-        cost = {
-          input = 0;
-          output = 0;
-          cacheRead = 0;
-          cacheWrite = 0;
-        };
-      }
-      // lib.optionalAttrs model.reasoning {
-        thinkingLevelMap = {
-          minimal = "low";
-          low = "low";
-          medium = "medium";
-          high = "xhigh";
-          xhigh = "xhigh";
-          max = "xhigh";
-        };
-      }
-    );
-  localLlmProvider = {
-    baseUrl = localLlm.baseUrl;
-    api = "openai-completions";
+  localLlmProvider = import ./local-llm-provider.nix {
+    inherit lib localLlm;
     apiKey = "!cat ${config.sops.secrets."pi/local_llm_api".path}";
-    compat = {
-      supportsDeveloperRole = false;
-      supportsReasoningEffort = false;
-      supportsStrictMode = false;
-      maxTokensField = "max_tokens";
-      thinkingFormat = "chat-template";
-      chatTemplateKwargs = {
-        enable_thinking = {
-          "$var" = "thinking.enabled";
-        };
-        reasoning_effort = {
-          "$var" = "thinking.effort";
-          omitWhenOff = true;
-        };
-        preserve_thinking = true;
-      };
-    };
-    models = localLlmModels;
   };
   litellmProvider = {
     baseUrl = "https://litellm.bepis.lol/v1";
