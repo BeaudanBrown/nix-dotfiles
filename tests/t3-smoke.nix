@@ -8,7 +8,7 @@ in
 pkgs.testers.runNixOSTest {
   name = "t3-agent-service";
   nodes.machine =
-    { config, lib, ... }:
+    { lib, ... }:
     {
       imports = [
         ../modules/services/dsh/main.nix
@@ -47,11 +47,16 @@ pkgs.testers.runNixOSTest {
           test ! -w "$PI_CODING_AGENT_DIR/$f"
         done
         test -w "$PI_CODING_AGENT_DIR"
+        test -d ${state}/claude-code
+        test "$(stat -c '%U:%G:%a' ${state}/claude-code)" = dsh-agent:dsh-agent:700
+        test -r ${inputs.pi-claude-code}/src/index.ts
+        grep -Fq '"defaultProvider":"claude-code"' "$PI_CODING_AGENT_DIR/settings.json"
+        grep -Fq '${inputs.pi-claude-code}/src/index.ts' "$PI_CODING_AGENT_DIR/settings.json"
         for skill in grilling domain-modeling; do
           test -r "$PI_CODING_AGENT_DIR/skills/$skill/SKILL.md"
         done
         pi --version
-        command -v git rg fd secretspec >/dev/null
+        command -v claude git rg fd secretspec >/dev/null
         # Chromium's sandbox needs unprivileged user namespaces here.
         unshare --user --map-root-user true
         grep -Eq '^nameserver[[:space:]]+127\.0\.0\.53$' /etc/resolv.conf

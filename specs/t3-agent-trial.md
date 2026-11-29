@@ -11,7 +11,9 @@ and Orca are out of scope.
   owns threads, terminals, Git and state, and drives **Pi** as the only agent.
   Pi does the model work. Both come from the same `nix-ai-tools` pin as DSH
   (t3code 0.1.13, pi 1.7.0); `nix flake update nix-ai-tools` upgrades all three.
-  T3 is built with `providerPackages = [ pi ]`, so no other agent CLI is installed.
+  T3 is built with `providerPackages = [ pi ]`: T3 launches only Pi. The
+  separately pinned Claude Code CLI is available only to Pi's
+  `pi-claude-code` subscription extension.
 - Modules: `modules/services/t3/{main,grill,nas}.nix`. Only grill sets
   `services.t3Trial.enable`; it asserts `services.dshTrial.enable` because it
   reuses DSH's identity, NFS guard, Git signer and slice.
@@ -27,7 +29,7 @@ Separate per service:
 
 | | DSH | T3 |
 |---|---|---|
-| State | `/var/lib/dsh-agent/{home,dsh}` | `/var/lib/dsh-agent/{t3,t3-home,pi}` |
+| State | `/var/lib/dsh-agent/{home,dsh}` | `/var/lib/dsh-agent/{t3,t3-home,pi,claude-code}` |
 | Runtime dir | `/run/dsh-agent` (+ `/run/user` alias) | `/run/t3-agent` (no alias) |
 | Root tree | `/run/dsh-agent-roots/…` | `/run/t3-agent-roots/…` |
 | Log | `service.log` | `t3-service.log` (private; weekly copytruncate) |
@@ -64,13 +66,16 @@ after upgrades. It locks or sets:
 
 Environment also sets `DO_NOT_TRACK=1` and `T3CODE_TELEMETRY_ENABLED=false`.
 
-Pi's agent directory `/var/lib/dsh-agent/pi` stays writable (`auth.json`,
-`models-store.json`, locks, sessions). Read-only binds over it:
+Pi's agent directory `/var/lib/dsh-agent/pi` stays writable (`models-store.json`,
+locks, sessions). Claude Code's separate `/var/lib/dsh-agent/claude-code`
+directory is `0700 dsh-agent:dsh-agent` and contains its subscription login.
+Read-only binds over Pi's directory:
 
 - `models.json`: the grill llama.cpp provider only (no LiteLLM), built by the same
   `modules/cli/pi-harness/local-llm-provider.nix` as the operator's Pi.
-- `settings.json`: `defaultProvider = anthropic`, `defaultProjectTrust = always`
-  (all of `/agent` is trusted, matching direnv and Git), analytics off.
+- `settings.json`: `defaultProvider = claude-code`, model `default`,
+  `defaultProjectTrust = always` (all of `/agent` is trusted, matching direnv
+  and Git), analytics off, and the source-pinned `pi-claude-code` extension.
   Pi tolerates a read-only settings file; T3 model switches don't persist to it.
 - `AGENTS.md`: environment rules (no sudo, shared `/agent`, mock SecretSpec,
   `nix develop`, Git hosts, no GitHub API token).
@@ -107,11 +112,14 @@ the terminal only. Treat it as a password. Sessions unused for 30 days need
 re-pairing; revoke under Settings → Sharing & access. The server also prints a
 startup token into the private `t3-service.log`.
 
-Claude: in a T3 terminal run `pi`, then `/login` → Anthropic → **Copy code login
-(headless)**; tokens go to Pi's `auth.json`. Keep Anthropic **extra usage
-disabled** on the account so any third-party billing classification fails
-visibly; the operator checks plan-vs-extra usage manually. The local Qwen model
-is selectable in the T3 model picker.
+Claude: in a T3 terminal run `claude auth login` (use its headless/device-code
+flow when needed). Credentials stay in `/var/lib/dsh-agent/claude-code`, not
+Pi's `auth.json`. Then run Pi's `/claude-code-status`; the default
+`claude-code/default` model routes requests through the installed official
+Claude Code CLI. The local Qwen model remains selectable in the T3 model picker.
+Keep Anthropic **extra usage disabled** as a cost guard and check the account
+usage view after a small turn; this experimental adapter's subscription billing
+behaviour can change.
 
 ## Projects and worktrees
 
@@ -154,7 +162,8 @@ After activation, record:
 2. Pair a desktop browser and the phone app via `t3-grill-pair`. Off-tailnet
    access to `t3.bepis.lol` and direct access to grill:3773 from other peers are
    refused.
-3. Pi `/login` to Anthropic; a thread runs `pwd` in an `/agent` project. Restart
+3. In a T3 terminal run `claude auth login`, then Pi `/claude-code-status`; a
+   `claude-code/default` thread runs `pwd` in an `/agent` project. Restart
    `t3-agent` and run another turn without signing in again.
 4. A local-Qwen turn (wakes llama.cpp on demand).
 5. `ssh -T git@github.com` from a T3 terminal uses the shared signer.
@@ -174,7 +183,8 @@ slice and DSH rc.5 are separate decisions: revert `flake.lock` to return DSH to 
 - The policy has not been run through `t3 policy check`; the VM test is the first
   real validation.
 - Whether T3 needs network at startup (it fetches a model manifest from GitHub).
-- Exact Anthropic billing for Pi via T3 (operator-checked).
+- Exact Claude subscription billing through the experimental Pi extension
+  (operator-checked after a small turn).
 
 ## Sources
 
@@ -182,4 +192,5 @@ slice and DSH rc.5 are separate decisions: revert `flake.lock` to return DSH to 
   [remote access](https://github.com/pingdotgg/t3code/blob/v0.1.13/docs/user/remote-access.md),
   [Pi provider](https://github.com/pingdotgg/t3code/blob/v0.1.13/docs/user/providers-pi.md)
 - [Pi settings](https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/docs/settings.md),
-  [security/trust](https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/docs/security.md)
+  [security/trust](https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/docs/security.md),
+  [pi-claude-code](https://github.com/earendil-works/pi-claude-code)

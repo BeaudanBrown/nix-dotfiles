@@ -14,6 +14,7 @@ let
   agentPage = import ../../cli/agent-page/settings.nix;
   t3 = cfg.package;
   pi = cfg.piPackage;
+  claudeCode = ai.claude-code;
 
   # Same identity and state root as DSH (see specs/t3-agent-trial.md); each
   # service keeps its own subdirectories, runtime directory and log.
@@ -22,6 +23,7 @@ let
   t3Home = "${state}/t3";
   home = "${state}/t3-home";
   piDir = "${state}/pi";
+  claudeCodeDir = "${state}/claude-code";
   log = "${state}/t3-service.log";
   unit = "t3-agent";
   runtimeDirectory = "t3-agent";
@@ -31,6 +33,7 @@ let
     name = "t3-agent-runtime";
     paths = dsh.runtimePackages ++ [
       pi
+      claudeCode
       pkgs.fd
     ];
   };
@@ -49,7 +52,8 @@ let
   };
 
   # Nix-owned Pi files, bind-mounted read-only into the writable agent dir.
-  # Pi still writes auth.json (Claude OAuth), models-store.json, locks and sessions.
+  # Pi still writes models-store.json, locks and sessions. Claude Code owns its
+  # subscription credentials in claudeCodeDir, outside Pi's auth.json.
   piModels = pkgs.writeText "t3-pi-models.json" (
     builtins.toJSON {
       providers = lib.optionalAttrs hasLocalLlm { local-llm = localLlmProvider; };
@@ -57,8 +61,11 @@ let
   );
   piSettings = pkgs.writeText "t3-pi-settings.json" (
     builtins.toJSON {
-      # Claude Pro/Max via Pi's /login; local Qwen stays selectable in T3.
-      defaultProvider = "anthropic";
+      # Route Claude turns through the pinned pi-claude-code extension and the
+      # official Claude Code CLI; local Qwen stays selectable in T3.
+      defaultProvider = "claude-code";
+      defaultModel = "default";
+      extensions = [ "${inputs.pi-claude-code}/src/index.ts" ];
       # RPC mode loads no project files without trust; /agent is trusted as a whole.
       defaultProjectTrust = "always";
       lastChangelogVersion = pi.version;
@@ -214,7 +221,8 @@ in
     enable = lib.mkEnableOption "the T3 Code + Pi trial as the DSH agent identity";
     package = lib.mkOption {
       type = lib.types.package;
-      # Only Pi: no Codex, Claude Code, Cursor, Grok or OpenCode in the closure.
+      # T3 launches only Pi. Claude Code is available solely to Pi's pinned
+      # subscription extension, not as an independent T3 provider driver.
       default = ai.t3code.override { providerPackages = [ pi ]; };
     };
     piPackage = lib.mkOption {
@@ -255,6 +263,7 @@ in
       "d ${t3Home} 0700 ${user} ${user} - -"
       "d ${home} 0700 ${user} ${user} - -"
       "d ${piDir} 0700 ${user} ${user} - -"
+      "d ${claudeCodeDir} 0700 ${user} ${user} - -"
       "f ${log} 0600 ${user} ${user} - -"
     ];
     services.logrotate.settings.t3-agent = {
@@ -301,6 +310,7 @@ in
         T3CODE_TELEMETRY_ENABLED = "false";
         DO_NOT_TRACK = "1";
         PI_CODING_AGENT_DIR = piDir;
+        PI_CLAUDE_CODE_CONFIG_DIR = claudeCodeDir;
         PI_SKIP_VERSION_CHECK = "1";
         AGENT_PAGE_OUT_DIR = agentPage.outDir;
         AGENT_PAGE_MAX_BYTES = toString agentPage.maxBytes;

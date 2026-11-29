@@ -160,6 +160,12 @@
       # inputs.nixpkgs.follows = "nixpkgsUnstable";
     };
 
+    # Pi extension loaded directly from the pinned store source by the T3 service.
+    pi-claude-code = {
+      url = "github:earendil-works/pi-claude-code";
+      flake = false;
+    };
+
     llama-cpp = {
       url = "github:ggml-org/llama.cpp";
       inputs.nixpkgs.follows = "nixpkgsUnstable";

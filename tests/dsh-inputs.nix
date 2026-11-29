@@ -13,4 +13,5 @@ in
     system = "x86_64-linux";
   };
   nix-ai-tools = builtins.getFlake "github:${numtide.owner}/${numtide.repo}/${numtide.rev}";
+  pi-claude-code = source "pi-claude-code";
 }
