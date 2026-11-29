@@ -49,6 +49,8 @@ pkgs.testers.runNixOSTest {
         test -w "$PI_CODING_AGENT_DIR"
         test -d ${state}/claude-code
         test "$(stat -c '%U:%G:%a' ${state}/claude-code)" = dsh-agent:dsh-agent:700
+        test "$CLAUDE_CONFIG_DIR" = ${state}/claude-code
+        test "$PI_CLAUDE_CODE_CONFIG_DIR" = "$CLAUDE_CONFIG_DIR"
         test -r ${inputs.pi-claude-code}/src/index.ts
         grep -Fq '"defaultProvider":"claude-code"' "$PI_CODING_AGENT_DIR/settings.json"
         grep -Fq '${inputs.pi-claude-code}/src/index.ts' "$PI_CODING_AGENT_DIR/settings.json"

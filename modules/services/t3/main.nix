@@ -310,6 +310,9 @@ in
         T3CODE_TELEMETRY_ENABLED = "false";
         DO_NOT_TRACK = "1";
         PI_CODING_AGENT_DIR = piDir;
+        # Keep interactive `claude auth login` and Pi's adapter on the same
+        # isolated credential directory.
+        CLAUDE_CONFIG_DIR = claudeCodeDir;
         PI_CLAUDE_CODE_CONFIG_DIR = claudeCodeDir;
         PI_SKIP_VERSION_CHECK = "1";
         AGENT_PAGE_OUT_DIR = agentPage.outDir;
