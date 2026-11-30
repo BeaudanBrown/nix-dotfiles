@@ -6,11 +6,11 @@
 let
   ai = inputs.nix-ai-tools.packages.${pkgs.stdenv.hostPlatform.system};
   # The default provider set bundles grok, opencode, cursor-agent etc.; keep
-  # only the agents actually used on work machines.
+  # only Pi, plus the Claude Code CLI that Pi's subscription extension uses.
   t3code = ai.t3code.override {
     providerPackages = [
+      ai.pi
       ai.claude-code
-      ai.codex
     ];
   };
 in
