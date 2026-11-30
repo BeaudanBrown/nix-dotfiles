@@ -1641,10 +1641,10 @@
     "sopsSecrets": {
       "flake": false,
       "locked": {
-        "lastModified": 1795564588,
-        "narHash": "sha256-+lfvuf1JjUdNPU2QG1KBxjypRmFT6ITYnChBnmvJlEs=",
+        "lastModified": 1796013897,
+        "narHash": "sha256-8vY5k1kxAt/cseDcOMX8H3IR1UP8SVUmruqg4sZMpXY=",
         "ref": "refs/heads/main",
-        "rev": "e721d9ce11b3f820cec1d6b184a24c278cf4aa7e",
+        "rev": "a3ca4b02d981c6d416df745794c8722d69cc5e84",
         "shallow": true,
         "type": "git",
         "url": "ssh://git@github.com/BeaudanBrown/sops-secrets.git"
