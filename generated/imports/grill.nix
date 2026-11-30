@@ -126,6 +126,7 @@
   ../../modules/services/network-manager-applet/work.nix
   ../../modules/services/printing/work.nix
   ../../modules/services/samba/work.nix
+  ../../modules/services/t3/work.nix
   ../../modules/services/udisks2/work.nix
   ../../modules/services/virtualbox/work.nix
   ../../modules/system/boot/work.nix

@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  pkgs,
   ...
 }:
 let
@@ -23,6 +24,8 @@ in
 
   services.searx = {
     enable = true;
+    # Stable's 2026-05 build predates engine fixes for DDG's newer bot blocker.
+    package = pkgs.unstable.searxng;
     # SEARX_SECRET_KEY=<random>, substituted into settings.server.secret_key.
     environmentFile = config.sops.secrets."searxng/env".path;
     settings = {
@@ -37,13 +40,13 @@ in
         public_instance = false;
         image_proxy = false;
       };
-      # NAS egress is blocked by these engines (CAPTCHA / too many requests), so
-      # they only add errors. mwmbl and github return usable results. Revisit
-      # with a proxy or search API later.
+      # The older build hit CAPTCHAs or rate limits on these engines from NAS's
+      # (residential) IP. DuckDuckGo is re-enabled on the newer package; the
+      # rest stay off until retested. mwmbl and github return usable results.
       engines = [
         {
           name = "duckduckgo";
-          disabled = true;
+          disabled = false;
         }
         {
           name = "startpage";

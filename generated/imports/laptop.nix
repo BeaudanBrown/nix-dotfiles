@@ -47,8 +47,8 @@
   ../../modules/nix/builders/network.nix
   ../../modules/services/local-llm/network.nix
   ../../modules/system/networking/network.nix
-  ../../modules/cli/atuin/main.nix
   ../../modules/cli/agent-page/main.nix
+  ../../modules/cli/atuin/main.nix
   ../../modules/cli/pi-harness/main.nix
   ../../modules/cli/sec/main.nix
   ../../modules/cli/secretspec/main.nix
@@ -109,6 +109,7 @@
   ../../modules/services/network-manager-applet/work.nix
   ../../modules/services/printing/work.nix
   ../../modules/services/samba/work.nix
+  ../../modules/services/t3/work.nix
   ../../modules/services/udisks2/work.nix
   ../../modules/services/virtualbox/work.nix
   ../../modules/system/boot/work.nix
