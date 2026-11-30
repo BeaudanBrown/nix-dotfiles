@@ -10,8 +10,12 @@
   };
 
   programs.chromium.defaultSearchProviderEnabled = true;
-  programs.chromium.defaultSearchProviderSearchURL = "https://encrypted.google.com/search?q={searchTerms}&{google:RLZ}{google:originalQueryForSuggestion}{google:assistedQueryStats}{google:searchFieldtrialParameter}{google:searchClient}{google:sourceId}{google:instantExtendedEnabledParameter}ie={inputEncoding}";
+  # Private SearXNG on the tailnet (modules/hosted-services/searxng/nas.nix).
+  # Only reachable from tailnet devices.
+  programs.chromium.defaultSearchProviderSearchURL = "https://search.bepis.lol/search?q={searchTerms}";
   programs.chromium.extraOpts = {
+    "DefaultSearchProviderName" = "bepis search";
+    "DefaultSearchProviderKeyword" = "s";
     "PasswordManagerEnabled" = false;
     "PasswordManagerPasskeysEnabled" = false;
     "SpellcheckEnabled" = true;
