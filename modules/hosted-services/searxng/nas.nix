@@ -37,6 +37,35 @@ in
         public_instance = false;
         image_proxy = false;
       };
+      # NAS egress is blocked by these engines (CAPTCHA / too many requests), so
+      # they only add errors. mwmbl and github return usable results. Revisit
+      # with a proxy or search API later.
+      engines = [
+        {
+          name = "duckduckgo";
+          disabled = true;
+        }
+        {
+          name = "startpage";
+          disabled = true;
+        }
+        {
+          name = "brave";
+          disabled = true;
+        }
+        {
+          name = "google";
+          disabled = true;
+        }
+        {
+          name = "mwmbl";
+          disabled = false;
+        }
+        {
+          name = "github";
+          disabled = false;
+        }
+      ];
       search = {
         # pi-web-access calls /search?format=json; JSON is off by default.
         formats = [
