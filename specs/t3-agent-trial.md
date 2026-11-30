@@ -36,7 +36,7 @@ Separate per service:
 | Port / guard | 3080, `inet dsh_backend` | 3773, `inet t3_backend` |
 
 The filesystem view, mounts, capabilities and NFS rules match DSH (see its spec):
-writable `/agent`, `/var/lib/dsh-agent`, `/var/lib/agent-mocks`; read-only store,
+writable `/agent` (including shared mocks) and `/var/lib/dsh-agent`; read-only store,
 daemon socket, resolver and GPU paths; no `/home`, `/root`, host secrets, Docker
 or display sockets. The `meta skuid` NFS/RPC egress rule already covers T3
 because it matches the UID. **One deliberate difference:** `RestrictNamespaces`

@@ -326,6 +326,7 @@ assert lib.hasPrefix "/run/dsh-agent-roots/" sc.RootDirectory;
 assert lib.elem "dsh-prepare-root.service" grill.systemd.services.dsh-agent.requires;
 assert lib.elem "dsh-prepare-root.service" grill.systemd.services.dsh-agent.after;
 assert lib.elem "/agent" sc.BindPaths;
+assert !(lib.elem "/var/lib/agent-mocks" sc.BindPaths);
 assert !(lib.elem "/home" sc.BindPaths) && !(lib.elem "/run" sc.BindPaths);
 assert lib.elem "/nix/var/nix/daemon-socket" sc.BindReadOnlyPaths;
 assert lib.elem "-/dev/kfd" sc.BindPaths;
@@ -337,6 +338,7 @@ assert lib.all
   (
     c:
     lib.elem "d /agent 2770 operator agent-workspace - -" c.systemd.tmpfiles.rules
+    && lib.elem "d /agent/mocks 2770 operator agent-workspace - -" c.systemd.tmpfiles.rules
     && lib.sort builtins.lessThan c.home-manager.users.operator.programs.direnv.config.whitelist.prefix == [
       "/agent/"
       "/home/operator/collab"

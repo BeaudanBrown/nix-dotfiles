@@ -33,7 +33,8 @@ Before starting a task, read the relevant specification:
 | [specs/hosts.md](specs/hosts.md)       | Adding/modifying hosts, understanding hostSpec |
 | [specs/roots.md](specs/roots.md)       | Understanding conditional imports, adding roots|
 | [specs/modules.md](specs/modules.md)   | Creating/editing modules, using `hm.` pattern  |
-| [specs/secrets.md](specs/secrets.md)   | Working with secrets (reference only)          |
+| [specs/secrets.md](specs/secrets.md)   | Working with SOPS secrets (reference only)     |
+| [SecretSpec workflow](specs/dsh-agent-trial.md#one-secretspec-workflow-two-stores) | Configuring Vaultwarden or synced agent mocks |
 | [specs/tooling.md](specs/tooling.md)   | Build commands, flake structure, pre-commit    |
 | [specs/installer.md](specs/installer.md)| ISO building and installation                 |
 

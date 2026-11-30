@@ -28,7 +28,7 @@ pkgs.testers.runNixOSTest {
       };
       systemd.tmpfiles.rules = [
         "d /agent 2770 dsh-agent agent-workspace - -"
-        "d /var/lib/agent-mocks 0700 dsh-agent dsh-agent - -"
+        "d /agent/mocks 2770 dsh-agent agent-workspace - -"
       ];
       # Checks run as the service user, inside the same root and mounts.
       systemd.services.t3-agent.serviceConfig.ExecReload = pkgs.writeShellScript "check-t3-unit" ''

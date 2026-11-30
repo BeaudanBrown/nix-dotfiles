@@ -44,8 +44,8 @@ remain pending. This does not replace Pi, tmux or Matrix or change sleep policy.
   ```
 
 - systemd `RootDirectory` supplies a narrow filesystem view without a VM or
-  container runtime. Writable binds: `/agent`, `/var/lib/dsh-agent`, and
-  `/var/lib/agent-mocks`. Read-only mounts include the public Nix store, resolver
+  container runtime. Writable binds: `/agent` (including shared mocks) and
+  `/var/lib/dsh-agent`. Read-only mounts include the public Nix store, resolver
   files, the Nix daemon socket and GPU runtime paths. No personal homes, host
   NFS mounts, Docker/SSH/display/input sockets or private SOPS paths are mounted.
 - No sudo, wheel, Docker group, capabilities, privileged namespaces or trusted
@@ -236,17 +236,20 @@ or real secret values into shared project manifests.
   Vaultwarden compatibility still needs an authorized live trial.
 - Agent: a generic packaged `secretspec` wrapper locates the nearest project
   manifest under `/agent` and selects
-  `dotenv:/var/lib/agent-mocks/<project.name>.env`. This external directory is
-  shared locally with the normal user and contains **mock values only**. No
-  per-project launcher, NixOS rebuild or secret synchronization is needed.
+  `dotenv:/agent/mocks/<project.name>.env`. The workspace Syncthing folder
+  replicates this directory to all workspace peers. Use **synthetic values
+  only**: anyone with workspace access can read or change them. Adding a project
+  needs no per-project launcher or NixOS rebuild.
   All profiles of a project currently use this one mock file; use a different
   project identity if different mock stores are required.
   Explicit manifest/provider overrides are rejected by the wrapper. The raw
   CLI is still reachable in the store: provider names/wrappers are convenience,
   not authorization. Filesystem and credential absence provide the boundary.
 
-Populate mocks manually outside the repository; the wrapper does not silently
-create missing values or translate production secrets into mocks. Provider
+Populate each mock file in `/agent/mocks`, outside individual repositories.
+During cutover, recreate only reviewed synthetic values there; do not copy the
+old `/var/lib/agent-mocks` directory wholesale. The wrapper does not create
+missing values or translate production secrets into mocks. Provider
 settings and manifests can be changed by project code, which is why **actual
 vault credentials must remain absent** from the agent environment/filesystem.
 
@@ -300,9 +303,10 @@ Never run this cleanup on ordinary restarts or upgrades.
  sudo systemctl is-active dsh-agent.service
 ```
 
-Do not clear `/agent`, `/var/lib/agent-mocks` or any personal home. Read the
-new launch link locally with `sudo less /var/lib/dsh-agent/service.log`; never
-paste it into reports. Rolling back a generation cannot restore discarded state.
+Do not clear `/agent` (including `/agent/mocks`), any legacy mock directory,
+or any personal home. Read the new launch link locally with
+`sudo less /var/lib/dsh-agent/service.log`; never paste it into reports.
+Rolling back a generation cannot restore discarded state.
 
 Separate approval is required for builds, host switches, service probes and
 account logins. Before unattended use, record all of:

@@ -180,7 +180,7 @@ let
   # Read-only filesystem view, as for DSH (dsh/main.nix): no /home, broad /run
   # or /var/lib, so private secrets, NFS mounts and privileged sockets stay out.
   root = pkgs.runCommand "t3-service-root" { } ''
-    mkdir -p "$out"/{agent,bin,usr/bin,etc/ssl/certs,etc/nix,etc/ssh,etc/fonts,etc/t3code,nix/store,nix/var/nix/daemon-socket,proc,sys,dev/dri,tmp,var/tmp,opt/rocm,var/lib/dsh-agent,var/lib/agent-mocks}
+    mkdir -p "$out"/{agent,bin,usr/bin,etc/ssl/certs,etc/nix,etc/ssh,etc/fonts,etc/t3code,nix/store,nix/var/nix/daemon-socket,proc,sys,dev/dri,tmp,var/tmp,opt/rocm,var/lib/dsh-agent}
     mkdir -p "$out"/run/{nix/daemon-socket,opengl-driver,opengl-driver-32,systemd/resolve,dsh-git-agent,${runtimeDirectory},credentials}
     touch "$out"/etc/{hosts,passwd,group,nsswitch.conf,gitconfig} "$out/etc/t3code/policy.json"
     touch "$out/etc/nix/nix.conf" "$out/etc/ssl/certs/ca-certificates.crt" "$out/etc/fonts/fonts.conf"
@@ -379,12 +379,10 @@ in
         ReadWritePaths = [
           "/agent"
           state
-          "/var/lib/agent-mocks"
         ];
         BindPaths = [
           "/agent"
           state
-          "/var/lib/agent-mocks"
         ]
         ++ lib.optionals dsh.gpu [
           "-/dev/kfd"

@@ -19,7 +19,7 @@ pkgs.testers.runNixOSTest {
     };
     systemd.tmpfiles.rules = [
       "d /agent 2770 dsh-agent agent-workspace - -"
-      "d /var/lib/agent-mocks 0700 dsh-agent dsh-agent - -"
+      "d /agent/mocks 2770 dsh-agent agent-workspace - -"
     ];
     # Inspect the actual launcher's composed config AFTER its first boot, as
     # the same user, inside the same root and mounts. No pre-seeding the profile.

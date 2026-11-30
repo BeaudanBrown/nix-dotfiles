@@ -51,6 +51,8 @@ in
   systemd.tmpfiles.rules = [
     "d /agent 2770 ${config.services.syncthing.user} agent-workspace - -"
     "a /agent - - - - u::rwx,g::rwx,m::rwx,o::---,d:u::rwx,d:g::rwx,d:m::rwx,d:o::---"
+    # Synthetic values only: this directory replicates to all workspace peers.
+    "d /agent/mocks 2770 ${config.services.syncthing.user} agent-workspace - -"
   ];
 
   # Group database changes alone need not restart an existing daemon. Put the

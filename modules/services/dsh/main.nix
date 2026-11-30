@@ -90,7 +90,7 @@ let
   # A read-only filesystem view, not another OS. No broad /home, /run or
   # /var/lib mount: private secrets, NFS mounts and privileged sockets stay out.
   root = pkgs.runCommand "dsh-service-root" { } ''
-    mkdir -p "$out"/{agent,bin,usr/bin,etc/ssl/certs,etc/nix,nix/store,nix/var/nix/daemon-socket,proc,sys,dev/dri,tmp,var/tmp,opt/rocm,run/nix/daemon-socket,run/opengl-driver,run/opengl-driver-32,var/lib/dsh-agent,var/lib/agent-mocks}
+    mkdir -p "$out"/{agent,bin,usr/bin,etc/ssl/certs,etc/nix,nix/store,nix/var/nix/daemon-socket,proc,sys,dev/dri,tmp,var/tmp,opt/rocm,run/nix/daemon-socket,run/opengl-driver,run/opengl-driver-32,var/lib/dsh-agent}
     # rc.4 initializes the first Web workspace beneath documentsDirectory,
     # appending deepseek-harness/default-workspace and taking its realpath.
     mkdir -p "$out/etc/dsh-documents/deepseek-harness"
@@ -358,12 +358,10 @@ in
         ReadWritePaths = [
           "/agent"
           state
-          "/var/lib/agent-mocks"
         ];
         BindPaths = [
           "/agent"
           state
-          "/var/lib/agent-mocks"
         ]
         ++ lib.optionals cfg.gpu [
           "-/dev/kfd"

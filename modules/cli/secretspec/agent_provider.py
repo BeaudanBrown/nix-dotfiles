@@ -1,4 +1,4 @@
-"""Select non-sensitive, host-local mock values for the standard SecretSpec CLI.
+"""Select non-sensitive, synced synthetic values for the standard SecretSpec CLI.
 
 This is convenience routing, not authorization. OS isolation keeps real vault
 credentials inaccessible even if project code bypasses this wrapper.
@@ -55,7 +55,7 @@ def main() -> None:
         )
     try:
         provider = mock_provider(
-            Path.cwd(), Path("/agent"), Path("/var/lib/agent-mocks")
+            Path.cwd(), Path("/agent"), Path("/agent/mocks")
         )
     except (OSError, ValueError, tomllib.TOMLDecodeError):
         raise SystemExit(
