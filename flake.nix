@@ -156,6 +156,12 @@
 
     flake-utils.url = "github:numtide/flake-utils";
 
+    # Non-blocking direnv shell hook (trial; see specs/devenv-integration-research.md).
+    direnv-instant = {
+      url = "github:Mic92/direnv-instant";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     nix-ai-tools = {
       url = "github:numtide/llm-agents.nix";
       # inputs.nixpkgs.follows = "nixpkgsUnstable";

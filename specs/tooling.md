@@ -480,6 +480,8 @@ This provides:
 
 If you have direnv installed, the shell activates automatically when entering the directory. The `.envrc` file handles this.
 
+On hosts with the `main` root, zsh uses direnv-instant (`modules/tools/direnv/main.nix`) instead of direnv's own hook. Inside tmux, `.envrc` evaluation runs in the background: the prompt returns at once and the environment is applied when the evaluation is ready. Slow evaluations open a tmux log pane. See [devenv-integration-research.md](devenv-integration-research.md#decision-2026-11-30).
+
 ## Pre-commit Hooks
 
 Hooks are defined in `lib/checks.nix` and run automatically in the dev shell.

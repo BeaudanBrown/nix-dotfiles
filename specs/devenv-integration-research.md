@@ -1,5 +1,34 @@
 # devenv Integration Research
 
+## Decision (2026-11-30)
+
+The goal was environments that build in the background without blocking the terminal. That is now handled by **direnv-instant**, not by migrating projects to the devenv CLI. This supersedes the provisional recommendation below.
+
+- **Trial: direnv-instant** ([Mic92/direnv-instant](https://github.com/Mic92/direnv-instant)) via `modules/tools/direnv/main.nix`.
+  - It is enabled on hosts with the `main` root: grill, t480, nas and laptop. The agent host and servers keep plain direnv.
+  - It replaces direnv's zsh hook with a daemon that runs `direnv export` in the background. When the run finishes, it applies the result to the current shell in place.
+  - A cached environment is applied immediately on re-entry. After 4 s, a tmux pane shows the build log.
+  - direnv, nix-direnv, the whitelist and every project `.envrc` are unchanged.
+  - Outside a multiplexer it runs synchronously. nvim's direnv plugin, `direnv exec` and agents still load synchronously.
+  - The daemon debug log is `~/.cache/direnv-instant.log`.
+  - Rollback: remove the module (or set `hm.primary.programs.direnv-instant.enable = false`), drop the input and regenerate host imports.
+- **Trial success checks:**
+  1. Editing `flake.nix` in watches and ihp-roster does not block the prompt; the log pane appears and the new environment loads without retyping.
+  2. Re-entering an unchanged project applies the cached environment instantly.
+  3. ihp-roster's `.envrc` side effects still work: per-worktree `dev-workspace-info` ports and database, and `.env` loading.
+  4. A broken flake reports its error without leaving a half-loaded environment.
+  5. New tmux panes and windows pick up the environment.
+  6. A week of normal use passes without stray daemons or `SIGUSR1` clashes with other zsh plugins.
+- **devenv is used per project, only when it is needed** for processes, tasks or services. There is no native `devenv hook` and no devenv flake input. `pkgs.devenv` stays as installed.
+  - The native hook's background reload only applies to dedicated-CLI `devenv.nix` projects, and runs inside a subshell.
+- **ihp-roster stays on IHP's flake-parts module** (`devenv.shells.default`, `devenv.follows = "ihp/devenv"`), provided direnv-instant works for it.
+  - Upstream IHP ships no `devenv.nix` module.
+  - Its production packaging depends on flake-parts `config.ihp.*`.
+  - bepis-dotfiles consumes its `packages.default` and `nixosModules.default`.
+- **Deferred:**
+  - **Plain `default.nix` interfaces for consumed repos.** devenv's cross-project `outputs` only serve devenv consumers and cannot expose NixOS or Home Manager modules.
+  - **A nixtamal evaluation for the fleet flake**, as a separate track after this trial. Projects that adopt devenv keep `devenv.yaml`/`devenv.lock` as their only pinning; do not add nixtamal inside them.
+
 Research snapshot: 2026-11-20. Upstream facts were checked against the official devenv documentation and the source tree for the latest release, [v2.3](https://github.com/cachix/devenv/releases/tag/v2.3), commit [`e0781f7`](https://github.com/cachix/devenv/tree/e0781f7bee573eefcab4a7d2788fd9b455560ca2).
 
 ## Current repository state
