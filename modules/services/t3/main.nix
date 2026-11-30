@@ -98,6 +98,11 @@ let
       extensions = piExtensions;
       # RPC mode loads no project files without trust; /agent is trusted as a whole.
       defaultProjectTrust = "always";
+      # Codemode lets one turn batch and chain tool calls in a script, saving the
+      # Claude Code process restart and replay pi-claude-code pays per tool round.
+      # Mode "on" keeps the ordinary tools declared next to it.
+      defaultTools = [ "+codemode" ];
+      codemode.mode = "on";
       lastChangelogVersion = pi.version;
       quietStartup = true;
       enableAnalytics = false;
@@ -123,6 +128,12 @@ let
     - Web search: `web_search` queries the private SearXNG only and returns raw
       results; pass `workflow: "auto-summary"` for a Haiku summary. Use
       `fetch_content` to read a page; some sites refuse it (HTTP 403).
+    - Codemode: use the `codemode` tool to run independent reads, searches or
+      commands in parallel (`Promise.allSettled`), chain dependent calls, or
+      filter large output, instead of many separate tool calls. Scripts have no
+      default deadline; put `// @options: {"timeout_ms": 120000}` on the first
+      line when a call could hang. Use plain tool calls for single edits and for
+      commands that run for minutes.
   '';
 
   # Policy loads at startup; unknown keys or invalid values stop the server.

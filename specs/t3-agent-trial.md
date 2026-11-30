@@ -79,9 +79,14 @@ Read-only binds over Pi's directory:
   and Git), analytics off, and the extensions in `piExtensions`: the
   source-pinned `pi-claude-code` and `pi-web-access` (see below). Add future
   Pi plugins to that list as pinned store paths, never via `pi install`.
+  `defaultTools = ["+codemode"]` with `codemode.mode = on` enables Pi's
+  built-in `codemode` tool beside the normal tools; it works through
+  `pi-claude-code` (tested with `pi -p --tools +codemode`) and cuts the
+  per-tool-round Claude Code restarts and replays.
   Pi tolerates a read-only settings file; T3 model switches don't persist to it.
 - `AGENTS.md`: environment rules (no sudo, shared `/agent`, mock SecretSpec,
-  `nix develop`, Git hosts, no GitHub API token).
+  `nix develop`, Git hosts, no GitHub API token, web search, when to use
+  codemode).
 - `skills/`: the pinned agent-workshop skills, as for DSH.
 - `web-search.json`: config for `pi-web-access` (below).
 
