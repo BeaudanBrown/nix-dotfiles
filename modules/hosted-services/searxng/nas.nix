@@ -40,13 +40,18 @@ in
         public_instance = false;
         image_proxy = false;
       };
-      # The older build hit CAPTCHAs or rate limits on these engines from NAS's
-      # (residential) IP. DuckDuckGo is re-enabled on the newer package; the
-      # rest stay off until retested. mwmbl and github return usable results.
+      # These engines return CAPTCHAs, rate limits or access denied from NAS's
+      # (residential) IP, even on the newer package, so they only add errors.
+      # google cse, mwmbl and github return usable results. Revisit DDG with the
+      # docs' browser-over-SOCKS unblock or a per-engine proxy.
       engines = [
         {
           name = "duckduckgo";
-          disabled = false;
+          disabled = true;
+        }
+        {
+          name = "wikidata";
+          disabled = true;
         }
         {
           name = "startpage";
