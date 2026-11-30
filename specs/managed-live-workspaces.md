@@ -50,7 +50,7 @@ handoff. Subsequent #121 authorization permits standalone candidate package
 builds and isolated testing, not fleet evaluation/activation or production traffic.
 The actual picker expression now built with public harness nixpkgs (66 tests,
 zero skips), and its installed wrapper passed private-tmux/fake-host smoke.
-See `.loom/workstreams/managed-smoke/handoff.md`; this is not host wiring evidence.
+This is not host wiring evidence.
 
 ## Resolved package pin (host validation remains outstanding)
 

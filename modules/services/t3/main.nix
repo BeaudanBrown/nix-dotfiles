@@ -79,9 +79,9 @@ let
     - You run as the unprivileged `dsh-agent` user in a restricted systemd
       service: no sudo, Docker, personal home directories or host secrets.
     - Projects live in `/agent`, shared with the operator and synced to other
-      hosts by Syncthing. Follow `/agent/AGENTS.md` for the layout
-      (`<group>/<repo>/main`, task worktrees in `../worktrees/<task>`); T3's own
-      worktrees go in `/agent/.t3-worktrees`. One writing host per project.
+      hosts by Syncthing. Follow `/agent/AGENTS.md` for the layout: each
+      repository is checked out at `/agent/<group>/<repo>` and T3 creates and
+      removes task worktrees in `/agent/.t3-worktrees`. One writing host per project.
     - Never put secrets or live database storage in `/agent`.
     - `secretspec run -- <command>` resolves mock values only. Real credentials
       are deliberately absent; do not try to obtain them.
@@ -127,7 +127,7 @@ let
           locked = true;
         };
         defaultThreadEnvMode = {
-          value = "local";
+          value = "worktree";
           locked = false;
         };
         worktreesDirectory = {

@@ -60,8 +60,9 @@ after upgrades. It locks or sets:
 - Off: T3 Connect, telemetry, webhooks, browser cookie import, agent feedback,
   provider update checks; update mode `off` (Nix owns versions). Clients:
   `local-browser` and `remote` (the NAS proxy).
-- Defaults (unlocked): new threads use Pi's default model, work in place
-  (`defaultThreadEnvMode = local`), and T3-created worktrees go to
+- Defaults (unlocked): new threads use Pi's default model, start in a new
+  worktree (`defaultThreadEnvMode = worktree`; pick "Current checkout" per thread
+  for quick edits), and T3-created worktrees go to
   `/agent/.t3-worktrees`. Text generation (titles, commit messages) also uses Pi.
 
 Environment also sets `DO_NOT_TRACK=1` and `T3CODE_TELEMETRY_ENABLED=false`.
@@ -123,12 +124,18 @@ behaviour can change.
 
 ## Projects and worktrees
 
-Add projects in the UI as `/agent/<group>/<repo>/main` (no automatic
-registration). Threads work in that checkout by default; existing
-`worktrees/<task>` checkouts can be reused via **New thread in this worktree**.
-T3's own worktrees use its fixed scheme
-`/agent/.t3-worktrees/<repo>/<branch>-<hash>` and sync like the rest of `/agent`.
-Worktrees of one repo group into a single sidebar project by Git remote.
+Each repository is checked out directly at `/agent/<group>/<repo>` (the default
+branch, kept clean) and T3 owns every task worktree. Add projects in the UI by
+that path (no automatic registration). T3 names the worktree folder after the
+project folder, so the flat path is required: `…/<repo>/main` would put every
+repository under `.t3-worktrees/main/`.
+
+New threads start in a new worktree on their own branch, created by T3 at
+`/agent/.t3-worktrees/<repo>/<branch>-<hash>`. These sync like the rest of
+`/agent`. Worktrees of one repo group into a single sidebar project by Git
+remote. Merge a finished branch into the default branch from the project
+checkout and push; then archive the thread and remove its worktree (and
+branch) in T3. There is no automatic pruning.
 
 ## Evidence and acceptance gate
 
