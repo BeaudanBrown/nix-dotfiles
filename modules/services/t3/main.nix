@@ -59,13 +59,43 @@ let
       providers = lib.optionalAttrs hasLocalLlm { local-llm = localLlmProvider; };
     }
   );
+  # Pi extensions loaded from pinned store paths. Add future plugins here.
+  piWebAccess = pkgs.callPackage ../../../packages/pi-web-access.nix { };
+  piExtensions = [
+    "${inputs.pi-claude-code}/src/index.ts"
+    "${piWebAccess}/index.ts"
+  ];
+
+  # pi-web-access reads $PI_CODING_AGENT_DIR/web-search.json. Search stays on
+  # the tailnet SearXNG only; summaries are opt-in per call and use Haiku.
+  piWebSearch = pkgs.writeText "t3-pi-web-search.json" (
+    builtins.toJSON {
+      searxngBaseUrl = "https://search.bepis.lol";
+      webSearch.allowedProviders = [ "searxng" ];
+      # search.bepis.lol resolves to a tailnet (CGNAT) address, which the SSRF
+      # guard otherwise blocks.
+      ssrf.allowRanges = [ "100.64.0.0/10" ];
+      # Raw results by default; agents pass workflow = "auto-summary" to opt in.
+      workflow = "none";
+      summaryModel = "claude-code/claude-haiku-5-5";
+      queryRewriteModel = "claude-code/claude-haiku-5-5";
+      fetch = {
+        answerProvider = "claude-code";
+        answerModel = "claude-haiku-5-5";
+      };
+      # Headless service: no browser cookies or curator UI.
+      allowBrowserCookies = false;
+      autoOpenBrowser = false;
+    }
+  );
+
   piSettings = pkgs.writeText "t3-pi-settings.json" (
     builtins.toJSON {
       # Route Claude turns through the pinned pi-claude-code extension and the
       # official Claude Code CLI; local Qwen stays selectable in T3.
       defaultProvider = "claude-code";
       defaultModel = "default";
-      extensions = [ "${inputs.pi-claude-code}/src/index.ts" ];
+      extensions = piExtensions;
       # RPC mode loads no project files without trust; /agent is trusted as a whole.
       defaultProjectTrust = "always";
       lastChangelogVersion = pi.version;
@@ -90,6 +120,9 @@ let
     - Git over SSH works for github.com and git.bepis.lol only (pinned host keys).
       There is no GitHub API token.
     - NFS/RPC ports are blocked.
+    - Web search: `web_search` queries the private SearXNG only and returns raw
+      results; pass `workflow: "auto-summary"` for a Haiku summary. Use
+      `fetch_content` to read a page; some sites refuse it (HTTP 403).
   '';
 
   # Policy loads at startup; unknown keys or invalid values stop the server.
@@ -406,6 +439,7 @@ in
           "${policy}:/etc/t3code/policy.json"
           "${piModels}:${piDir}/models.json"
           "${piSettings}:${piDir}/settings.json"
+          "${piWebSearch}:${piDir}/web-search.json"
           "${piAgentsMd}:${piDir}/AGENTS.md"
           "${workshop.skills}:${piDir}/skills"
         ]

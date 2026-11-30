@@ -38,6 +38,7 @@
             pkgs.pkgsCross.aarch64-multiplatform.callPackage
               ./hosts/oneplus/oneplus-fajita/packages/uboot-bootimg.nix
               { };
+          pi-web-access = pkgs.callPackage ./packages/pi-web-access.nix { };
           ticket = pkgs.callPackage ./packages/ticket.nix { };
         };
         checks = (import ./lib/checks.nix { inherit inputs system pkgs; }) // {

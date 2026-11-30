@@ -76,11 +76,36 @@ Read-only binds over Pi's directory:
   `modules/cli/pi-harness/local-llm-provider.nix` as the operator's Pi.
 - `settings.json`: `defaultProvider = claude-code`, model `default`,
   `defaultProjectTrust = always` (all of `/agent` is trusted, matching direnv
-  and Git), analytics off, and the source-pinned `pi-claude-code` extension.
+  and Git), analytics off, and the extensions in `piExtensions`: the
+  source-pinned `pi-claude-code` and `pi-web-access` (see below). Add future
+  Pi plugins to that list as pinned store paths, never via `pi install`.
   Pi tolerates a read-only settings file; T3 model switches don't persist to it.
 - `AGENTS.md`: environment rules (no sudo, shared `/agent`, mock SecretSpec,
   `nix develop`, Git hosts, no GitHub API token).
 - `skills/`: the pinned agent-workshop skills, as for DSH.
+- `web-search.json`: config for `pi-web-access` (below).
+
+### Web search (`pi-web-access`)
+
+`packages/pi-web-access.nix` vendors the plugin's runtime npm dependencies at
+the v0.48.0 tag (`buildNpmPackage`, no build step; Pi transpiles `index.ts`
+with jiti and supplies `@earendil-works/*` and `typebox`). Upgrade by bumping
+`version` and both hashes. It adds `web_search`, `fetch_content` and
+`get_search_content`.
+
+- Search uses only the tailnet SearXNG at `https://search.bepis.lol`
+  (`modules/hosted-services/searxng/nas.nix`): `webSearch.allowedProviders =
+  ["searxng"]`, so no keyless third-party fallback (Exa, DuckDuckGo).
+  `ssrf.allowRanges = ["100.64.0.0/10"]` admits the tailnet address.
+- Raw results by default (`workflow = "none"`). An agent passes
+  `workflow: "auto-summary"` for a summary, written by
+  `claude-code/claude-haiku-5-5`; `fetch_content` answer mode uses the same
+  model. With `summaryModel` set there is no fallback model: if Haiku is not in
+  Pi's model store the plugin returns a deterministic summary and the reason.
+- `fetch_content` fetches pages directly from grill; hosted fetchers (Jina etc.)
+  stay off (`fetchRouting.allowRemoteHostedProviders` unset), so some sites
+  return 403. GitHub URLs are cloned to a temporary directory.
+- Browser cookies and the curator browser are off (headless service).
 
 The local LLM key is the **existing** `pi/local_llm_api` secret, delivered with
 `LoadCredential` to `/run/credentials/t3-agent.service/local-llm-api-key` and read
