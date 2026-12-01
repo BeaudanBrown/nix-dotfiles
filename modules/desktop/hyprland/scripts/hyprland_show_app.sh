@@ -68,15 +68,22 @@ find_app_pid() {
 	if [[ -n $CLASS_NAME ]]; then
 		echo "Searching by classname" >&2
 		hyprctl clients -j | jq -r --arg class_name "$CLASS_NAME" \
-			'.[] | select((.class | ascii_downcase) == ($class_name | ascii_downcase)) | .pid' | tail -n1
+			'.[] | select(.workspace.name != "streaming") | select((.class | ascii_downcase) == ($class_name | ascii_downcase)) | .pid' | tail -n1
 	elif [[ -n $TITLE ]]; then
 		echo "Searching by title" >&2
-		hyprctl clients -j | jq -r --arg title "$TITLE" '.[] | select(.initialTitle == $title) | .pid' | tail -n1
+		hyprctl clients -j | jq -r --arg title "$TITLE" '.[] | select(.workspace.name != "streaming") | select(.initialTitle == $title) | .pid' | tail -n1
 	else
 		echo "Searching by appname" >&2
 		hyprctl clients -j | jq -r --arg class_name "$APP_NAME" \
-			'.[] | select((.class | ascii_downcase) == ($class_name | ascii_downcase)) | .pid' | tail -n1
+			'.[] | select(.workspace.name != "streaming") | select((.class | ascii_downcase) == ($class_name | ascii_downcase)) | .pid' | tail -n1
 	fi
+}
+
+# Address of $APP_PID's window outside the Moonlight "streaming" workspace.
+# Dispatch by address, not pid: Steam's main window and Big Picture share a pid.
+app_address() {
+	hyprctl clients -j | jq -r --arg pid "$APP_PID" \
+		'[.[] | select(.workspace.name != "streaming") | select(.pid == ($pid | tonumber))] | last | .address // empty'
 }
 
 wait_for_app_pid() {
@@ -104,8 +111,8 @@ launch_app() {
 		# is not required to move the window.
 		if APP_PID=$(wait_for_app_pid); then
 			echo "$APP_PID" >"$PID_PATH"
-			hyprctl dispatch movetoworkspace name:"$WORKSPACE_NAME",pid:"$APP_PID"
-			hyprctl dispatch focuswindow pid:"$APP_PID"
+			hyprctl dispatch movetoworkspace name:"$WORKSPACE_NAME",address:"$(app_address)"
+			hyprctl dispatch focuswindow address:"$(app_address)"
 		fi
 	else
 		echo "Launching app where it is"
@@ -117,7 +124,7 @@ launch_app() {
 if [ -f "$PID_PATH" ]; then
 	APP_PID=$(cat "$PID_PATH")
 	echo "File $PID_PATH exists with contents $APP_PID"
-	WINDOW_ID=$(hyprctl clients -j | jq -r --arg pid "$APP_PID" '.[] | select(.pid == ($pid | tonumber)) | .id')
+	WINDOW_ID=$(hyprctl clients -j | jq -r --arg pid "$APP_PID" '.[] | select(.workspace.name != "streaming") | select(.pid == ($pid | tonumber)) | .id')
 fi
 
 if [[ -z $WINDOW_ID ]]; then
@@ -137,7 +144,7 @@ echo "Process exists"
 
 #App is open somewhere
 APP_WORKSPACE=$(hyprctl clients -j | jq -r --arg APP_PID "$APP_PID" \
-	'.[] | select(.pid == ($APP_PID | tonumber)) | .workspace.name')
+	'.[] | select(.workspace.name != "streaming") | select(.pid == ($APP_PID | tonumber)) | .workspace.name')
 
 echo "Current workspace is $CUR_WORKSPACE_NAME"
 echo "App workspace is $APP_WORKSPACE"
@@ -154,8 +161,8 @@ if [ "$CUR_WORKSPACE_NAME" == "$WORKSPACE_NAME" ]; then
 		fi
 	else
 		echo "The app is not here, bring it back"
-		hyprctl dispatch movetoworkspace name:"$CUR_WORKSPACE_NAME",pid:"$APP_PID"
-		hyprctl dispatch focuswindow pid:"$APP_PID"
+		hyprctl dispatch movetoworkspace name:"$CUR_WORKSPACE_NAME",address:"$(app_address)"
+		hyprctl dispatch focuswindow address:"$(app_address)"
 	fi
 else
 	echo "We are not on the apps designated workspace"
@@ -163,22 +170,22 @@ else
 		echo "The app is on our current workspace"
 		if [ "$PULL" = false ]; then
 			echo "Go with it to its workspace"
-			hyprctl dispatch movetoworkspace name:"$WORKSPACE_NAME",pid:"$APP_PID"
-			hyprctl dispatch focuswindow pid:"$APP_PID"
+			hyprctl dispatch movetoworkspace name:"$WORKSPACE_NAME",address:"$(app_address)"
+			hyprctl dispatch focuswindow address:"$(app_address)"
 		else
 			echo "Send it to its designated workspace"
-			hyprctl dispatch movetoworkspacesilent name:"$WORKSPACE_NAME",pid:"$APP_PID"
+			hyprctl dispatch movetoworkspacesilent name:"$WORKSPACE_NAME",address:"$(app_address)"
 		fi
 	else
 		echo "The app is on a different workspace"
 		if [ "$PULL" = false ]; then
 			echo "Go with it to its workspace"
-			hyprctl dispatch movetoworkspace name:"$WORKSPACE_NAME",pid:"$APP_PID"
-			hyprctl dispatch focuswindow pid:"$APP_PID"
+			hyprctl dispatch movetoworkspace name:"$WORKSPACE_NAME",address:"$(app_address)"
+			hyprctl dispatch focuswindow address:"$(app_address)"
 		else
 			echo "Bring it here"
-			hyprctl dispatch movetoworkspace name:"$CUR_WORKSPACE_NAME",pid:"$APP_PID"
-			hyprctl dispatch focuswindow pid:"$APP_PID"
+			hyprctl dispatch movetoworkspace name:"$CUR_WORKSPACE_NAME",address:"$(app_address)"
+			hyprctl dispatch focuswindow address:"$(app_address)"
 		fi
 	fi
 fi
