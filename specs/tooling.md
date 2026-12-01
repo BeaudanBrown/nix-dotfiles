@@ -703,3 +703,12 @@ maintenance. A failed Matrix connection is not permission to restart Pi.
 - [Modules](./modules.md) - What gets built
 - [Secrets](./secrets.md) - Secret management commands
 - [Installer](./installer.md) - ISO building specifics
+
+## Hyprland Navigation and the Streaming Output
+
+Grill has a headless `STREAM` output with a pinned `streaming` workspace for Sunshine/Moonlight. Local keybinds must not focus it or move windows onto it.
+
+- `hypr.navigation.*` (`modules/desktop/hyprland/keybinds/launcher/work.nix`) holds the bind actions for monitor focus, moving a window or workspace to another monitor, and previous workspace/window. The defaults are the native Hyprland dispatchers, used by laptop and t480.
+- `modules/desktop/hyprland/keybinds/grill.nix` overrides them with `local-monitor` (`scripts/local-monitor.{nix,sh}`), which treats every monitor except `STREAM` as local. `SUPER+TAB` uses `previous_per_monitor` on grill.
+- `hyprland_show_app` ignores windows on the `streaming` workspace and dispatches by window address.
+- `scripts/local-monitor-test.sh <script>` runs the script against a fake `hyprctl` (needs `jq` on `PATH`).
