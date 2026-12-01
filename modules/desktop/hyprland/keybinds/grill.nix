@@ -1,4 +1,22 @@
-{ ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+let
+  # Grill has a headless STREAM output for Moonlight. Local keybinds must not
+  # focus it or move windows/workspaces onto it; only Sunshine and Moonlight use it.
+  localMonitor = lib.getExe (
+    import ../scripts/local-monitor.nix {
+      inherit pkgs;
+      hyprland = config.programs.hyprland.package;
+    }
+  );
+  dynamicStreaming = !config.custom.sunshine.fixedStream;
+  # The dynamic session controller owns navigation while it is enabled.
+  streamNav = action: "exec, stream-session nav ${action}";
+in
 {
   hypr.launchers = [
     {
@@ -8,4 +26,24 @@
       title = "t480";
     }
   ];
+
+  hypr.navigation =
+    if dynamicStreaming then
+      {
+        focusMonitor = streamNav "monitor";
+        moveWindow = streamNav "window";
+        moveWorkspace = streamNav "workspace-monitor";
+        workspacePrevious = streamNav "previous";
+        workspaceCycle = streamNav "cycle";
+        windowPrevious = streamNav "window-previous";
+      }
+    else
+      {
+        focusMonitor = "exec, ${localMonitor} focus";
+        moveWindow = "exec, ${localMonitor} move-window";
+        moveWorkspace = "exec, ${localMonitor} move-workspace";
+        # STREAM's workspace is pinned to STREAM, so per-monitor history cannot reach it.
+        workspacePrevious = "workspace, previous_per_monitor";
+        windowPrevious = "exec, ${localMonitor} window-previous";
+      };
 }
