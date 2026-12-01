@@ -54,9 +54,27 @@ let
   # Nix-owned Pi files, bind-mounted read-only into the writable agent dir.
   # Pi still writes models-store.json, locks and sessions. Claude Code owns its
   # subscription credentials in claudeCodeDir, outside Pi's auth.json.
+  # HPC llama.cpp router (BeaudanBrown/glm5-gguf-nix-flake, `slurm-batch.sh
+  # --router`): reachable over the tailnet only while its SLURM job runs, so
+  # requests fail fast otherwise. Same key as the Grill server.
+  hpcProvider = {
+    name = "HPC (M3)";
+    inherit (cfg.hpcRouter) baseUrl;
+    api = "openai-completions";
+    apiKey = "!cat ${credential}";
+    compat = {
+      supportsDeveloperRole = false;
+      supportsStrictMode = false;
+      maxTokensField = "max_tokens";
+    };
+    models = cfg.hpcRouter.models;
+  };
+
   piModels = pkgs.writeText "t3-pi-models.json" (
     builtins.toJSON {
-      providers = lib.optionalAttrs hasLocalLlm { local-llm = localLlmProvider; };
+      providers = lib.optionalAttrs hasLocalLlm (
+        { local-llm = localLlmProvider; } // lib.optionalAttrs cfg.hpcRouter.enable { hpc = hpcProvider; }
+      );
     }
   );
   # Pi extensions loaded from pinned store paths. Add future plugins here.
@@ -285,6 +303,47 @@ in
     port = lib.mkOption {
       type = lib.types.port;
       default = 3773;
+    };
+    hpcRouter = {
+      enable = lib.mkEnableOption "the HPC llama.cpp router as the `hpc` Pi provider";
+      baseUrl = lib.mkOption {
+        type = lib.types.str;
+        default = "http://hpc-llm.lan:8090/v1";
+        description = "Tailnet URL of the router (MagicDNS name of the HPC node).";
+      };
+      models = lib.mkOption {
+        type = lib.types.listOf lib.types.attrs;
+        description = "Pi model entries; ids must match the router's profile aliases.";
+        default = [
+          {
+            id = "qwen3.8-27b-pi";
+            name = "Qwen3.8 27B pi-adapted (HPC)";
+            reasoning = false;
+            contextWindow = 131072;
+            maxTokens = 32768;
+          }
+          {
+            id = "inkling-2-mini";
+            name = "Inkling 2 Mini (HPC)";
+            reasoning = true;
+            contextWindow = 131072;
+            maxTokens = 32768;
+            # The chat template reads reasoning_effort (none..max).
+            thinkingLevelMap = {
+              off = "none";
+              minimal = "minimal";
+              low = "low";
+              medium = "medium";
+              high = "high";
+              xhigh = "xhigh";
+            };
+            compat = {
+              supportsReasoningEffort = true;
+              thinkingFormat = "openai";
+            };
+          }
+        ];
+      };
     };
   };
 

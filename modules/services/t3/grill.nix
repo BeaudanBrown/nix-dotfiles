@@ -14,6 +14,8 @@ in
   services.t3Trial = {
     enable = true;
     listenAddress = config.hostSpec.tailIP;
+    # Trial: models served from an M3 GPU job while it runs.
+    hpcRouter.enable = true;
   };
 
   # Same pinned, GitHub/Forgejo-only signer socket as DSH (one shared identity).
