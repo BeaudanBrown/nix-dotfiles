@@ -13,7 +13,7 @@ expression = '''c: let summarize = s: { inherit (s) wantedBy wants partOf bindsT
   masks = map (n: c.systemd.user.units.${n}.enable) [ "pi-managed-session-relay.service" "pi-managed-session-rollout.service" ];
   captureMembers = c.users.groups.pi-native-cutover-172.members;
   tmpfiles = c.systemd.tmpfiles.rules;
-  bridge = summarize c.systemd.user.services.pi-matrix-bridge;
+  bridge = if c.systemd.user.services ? pi-matrix-bridge then summarize c.systemd.user.services.pi-matrix-bridge else null;
   model = if c.systemd.services ? pi-chat-model then summarize c.systemd.services.pi-chat-model else null;
   transport = if c.systemd.services ? pi-chat-transport then summarize c.systemd.services.pi-chat-transport else null;
   projectRoot = c.services.pi-harness.matrixBridge.projectRoot;
@@ -41,9 +41,12 @@ def evaluate(host):
         assert 'pi-native-cutover-172' not in json.dumps(service)
         assert not service['serviceConfig'].get('ExecCondition')
     bridge = value['bridge']
-    assert bridge['wantedBy'] == ['default.target']
-    assert not bridge.get('partOf') and not bridge.get('bindsTo')
-    assert bridge['serviceConfig']['KillMode'] == 'process'
+    # grill moved to T3; only NAS still runs the bridge.
+    assert (bridge is None) == (host == 'grill')
+    if bridge is not None:
+        assert bridge['wantedBy'] == ['default.target']
+        assert not bridge.get('partOf') and not bridge.get('bindsTo')
+        assert bridge['serviceConfig']['KillMode'] == 'process'
     if host == 'nas':
         assert 'x /var/lib/pi-chat-files - - - -' in value['tmpfiles']
         assert value['transport']['wantedBy'] == ['multi-user.target']

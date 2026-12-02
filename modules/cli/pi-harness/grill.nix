@@ -21,8 +21,10 @@ in
 
   # Normal native startup: migration is complete. Retention protects old data
   # independently; neither startup nor rebuild launches or replaces native Pi.
+  # Disabled on grill: T3 replaces the Matrix bridge. Settings stay for re-enable,
+  # and pi-session/the picker keep discovering native sessions from them.
   services.pi-harness.matrixBridge = {
-    enable = true;
+    enable = false;
     user = config.hostSpec.username;
     environmentFile = config.sops.secrets."pi/matrix-grill-env".path;
     homeserver = "https://matrix.bepis.lol";

@@ -23,7 +23,8 @@ while [[ $# -gt 0 ]]; do
 	esac
 done
 for host in grill nas; do
-	value=$(nix eval --json "$repo#nixosConfigurations.$host.config.systemd.user.services.pi-matrix-bridge.serviceConfig.NoNewPrivileges" "${eval_options[@]}")
+	# grill moved to T3; a host without the bridge cannot poison tmux privileges.
+	value=$(nix eval --json "$repo#nixosConfigurations.$host.config.systemd.user.services" --apply 's: if s ? pi-matrix-bridge then s.pi-matrix-bridge.serviceConfig.NoNewPrivileges else false' "${eval_options[@]}")
 	if [[ $value != false ]]; then
 		echo "FAIL: $host's optional bridge must not poison shared tmux privileges" >&2
 		exit 1
@@ -39,12 +40,15 @@ grill | nas) ;;
 	;;
 esac
 unit=pi-matrix-bridge.service
-[[ $(systemctl --user show "$unit" -p ActiveState --value) == active ]]
-[[ $(systemctl --user show "$unit" -p NoNewPrivileges --value) == no ]]
-bridge=$(systemctl --user show "$unit" -p MainPID --value)
+pids=()
+if [[ $(systemctl --user show "$unit" -p LoadState --value) == loaded ]]; then
+	[[ $(systemctl --user show "$unit" -p ActiveState --value) == active ]]
+	[[ $(systemctl --user show "$unit" -p NoNewPrivileges --value) == no ]]
+	pids+=("$(systemctl --user show "$unit" -p MainPID --value)")
+fi
 # Explicit -N must not start the shared server during a read-only check.
 server=$(tmux -N -S "${XDG_RUNTIME_DIR:?}/tmux-$(id -u)/default" display-message -p '#{pid}')
-for pid in "$bridge" "$server" "$$"; do
+for pid in "${pids[@]}" "$server" "$$"; do
 	[[ $pid =~ ^[1-9][0-9]*$ ]]
 	if ! grep -Eq '^NoNewPrivs:[[:space:]]+0$' "/proc/$pid/status"; then
 		echo "FAIL: process $pid still has NoNewPrivs; existing processes cannot clear it" >&2

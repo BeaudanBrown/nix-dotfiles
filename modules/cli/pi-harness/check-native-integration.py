@@ -12,6 +12,8 @@ parser.add_argument("--locked", action="store_true", help="Evaluate the consumin
 args, remaining = parser.parse_known_args()
 ROOT = Path(__file__).resolve().parents[3]
 HARNESS = args.harness_source.resolve()
+# Hosts that still run the Matrix bridge; grill uses T3 instead.
+BRIDGE_HOSTS = ("nas",)
 
 
 def source(path):
@@ -86,7 +88,8 @@ class NativeIntegration(unittest.TestCase):
 if args.evaluate:
     class NativeHostEvaluation(unittest.TestCase):
         def test_both_hosts(self):
-            expression = '''c: let unit = c.systemd.user.services.pi-matrix-bridge; in {
+            expression = '''c: let unit = c.systemd.user.services.pi-matrix-bridge or null; in {
+              unitPresent = unit != null;
               bridge = c.services.pi-harness.matrixBridge.enable;
               legacyOptionAbsent = !(c.services.pi-harness ? managedSessions);
               legacyUnitsAbsent = !(c.systemd.user.services ? pi-managed-session-relay) && !(c.systemd.user.services ? pi-managed-session-rollout);
@@ -94,8 +97,8 @@ if args.evaluate:
               retainRuntime = c.services.pi-harness.matrixBridge.retainRuntime;
               invitationHosts = c.services.pi-harness.bridgeChat.assistant.trustedBridgeBots;
               legacyAccountOptionAbsent = !(c.services.pi-harness.bridgeChat.assistant ? managedAccountHosts);
-              service = unit.serviceConfig;
-              dependencies = unit.requires ++ unit.bindsTo ++ unit.partOf;
+              service = if unit == null then null else unit.serviceConfig;
+              dependencies = if unit == null then [ ] else unit.requires ++ unit.bindsTo ++ unit.partOf;
               sharedRestart = c.systemd.user.services.tmux-shared.restartIfChanged;
               sharedStop = c.systemd.user.services.tmux-shared.stopIfChanged;
               failedAssertions = builtins.map (a: a.message) (builtins.filter (a: !a.assertion) c.assertions);
@@ -109,7 +112,9 @@ if args.evaluate:
                     ], capture_output=True, text=True, timeout=180)
                     self.assertEqual(result.returncode, 0, result.stderr)
                     view = json.loads(result.stdout)
-                    self.assertTrue(view["bridge"])
+                    # grill moved to T3: its bridge is disabled and the unit absent.
+                    self.assertEqual(view["bridge"], host in BRIDGE_HOSTS)
+                    self.assertEqual(view["unitPresent"], host in BRIDGE_HOSTS)
                     self.assertTrue(view["legacyOptionAbsent"])
                     self.assertTrue(view["legacyUnitsAbsent"])
                     self.assertEqual(view["piVersion"], "1.5.2")
@@ -122,6 +127,9 @@ if args.evaluate:
                     self.assertFalse(view["sharedRestart"])
                     self.assertFalse(view["sharedStop"])
                     self.assertEqual(view["failedAssertions"], [])
+                    if host not in BRIDGE_HOSTS:
+                        print(f"{host}: Pi {view['piVersion']}, bridge disabled, independent lifetimes, assertions pass")
+                        continue
                     service = view["service"]
                     self.assertEqual(service["KillMode"], "process")
                     self.assertFalse(service["NoNewPrivileges"])

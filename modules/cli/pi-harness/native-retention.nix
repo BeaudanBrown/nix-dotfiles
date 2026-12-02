@@ -3,8 +3,8 @@
 {
   assertions = [
     {
+      # The bridge may be disabled (grill uses T3); retention guards data, not chat.
       assertion = builtins.elem config.networking.hostName [ "grill" "nas" ]
-        && config.services.pi-harness.matrixBridge.enable
         && config.services.syncthing.enable
         && builtins.hasAttr "state-sync" config.services.syncthing.settings.folders;
       message = "Native retention is restricted to the migrated grill/NAS hosts with state-sync declared.";
