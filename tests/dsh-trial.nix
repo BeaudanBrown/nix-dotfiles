@@ -297,6 +297,8 @@ assert t3.environment.DO_NOT_TRACK == "1" && t3.environment.PI_CODING_AGENT_DIR 
 # No local LLM in this fixture: no credential is requested.
 assert t3sc.LoadCredential == [ ];
 assert lib.any (m: lib.hasSuffix ":/etc/t3code/policy.json" m) t3sc.BindReadOnlyPaths;
+assert lib.any (m: lib.hasSuffix ":/run/user" m) t3sc.BindReadOnlyPaths;
+assert grill.systemd.services.t3-prepare-root.serviceConfig ? ExecStartPost;
 assert lib.any (m: lib.hasSuffix ":/var/lib/dsh-agent/pi/settings.json" m) t3sc.BindReadOnlyPaths;
 assert !(lib.elem "/home" t3sc.BindPaths) && !(lib.elem "/run" t3sc.BindPaths);
 assert lib.hasInfix "tcp dport 3773 ip saddr != 100.64.0.1 drop" grill.systemd.services.t3-backend-guard.script;

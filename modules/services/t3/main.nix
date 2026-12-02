@@ -244,7 +244,7 @@ let
   # or /var/lib, so private secrets, NFS mounts and privileged sockets stay out.
   root = pkgs.runCommand "t3-service-root" { } ''
     mkdir -p "$out"/{agent,bin,usr/bin,etc/ssl/certs,etc/nix,etc/ssh,etc/fonts,etc/t3code,nix/store,nix/var/nix/daemon-socket,proc,sys,dev/dri,tmp,var/tmp,opt/rocm,var/lib/dsh-agent}
-    mkdir -p "$out"/run/{nix/daemon-socket,opengl-driver,opengl-driver-32,systemd/resolve,dsh-git-agent,${runtimeDirectory},credentials}
+    mkdir -p "$out"/run/{nix/daemon-socket,opengl-driver,opengl-driver-32,systemd/resolve,dsh-git-agent,user,${runtimeDirectory},credentials}
     touch "$out"/etc/{hosts,passwd,group,nsswitch.conf,gitconfig} "$out/etc/t3code/policy.json"
     touch "$out/etc/nix/nix.conf" "$out/etc/ssl/certs/ca-certificates.crt" "$out/etc/fonts/fonts.conf"
     touch "$out"/etc/ssh/{ssh_config,ssh_known_hosts}
@@ -257,8 +257,11 @@ let
   # Never mount from the store template itself (store optimisation can replace
   # its file entries); copy it to a root-owned, versioned runtime tree.
   runtimeRoot = "/run/t3-agent-roots/${builtins.baseNameOf (toString root)}";
+  # LibreOffice's wrapper needs /run/user/<uid>; alias it to the runtime dir.
+  userAliasDir = "/run/t3-agent-user-alias";
   rootRules = pkgs.writeText "t3-root.conf" ''
     d /run/t3-agent-roots 0755 root root - -
+    d ${userAliasDir} 0755 root root - -
     C ${runtimeRoot} 0555 root root - ${root}
   '';
 
@@ -385,6 +388,12 @@ in
       serviceConfig = {
         Type = "oneshot";
         ExecStart = "${pkgs.systemd}/bin/systemd-tmpfiles --create ${rootRules}";
+        # Resolve the system account's allocated UID at activation, not evaluation.
+        ExecStartPost = pkgs.writeShellScript "t3-user-runtime-alias" ''
+          set -eu
+          uid="$(${pkgs.coreutils}/bin/id -u dsh-agent)"
+          ${pkgs.coreutils}/bin/ln -sfnT ../${runtimeDirectory} "${userAliasDir}/$uid"
+        '';
       };
     };
 
@@ -494,6 +503,8 @@ in
           "-/dev/dri/renderD129"
         ];
         BindReadOnlyPaths = [
+          # Source stays outside RootDirectory: its own /run/user is masked.
+          "${userAliasDir}:/run/user"
           "${agentFontsConf}:/etc/fonts/fonts.conf"
           "${etcSource "dsh-agent/ssh/ssh_config"}:/etc/ssh/ssh_config"
           "${etcSource "dsh-agent/ssh/known_hosts"}:/etc/ssh/ssh_known_hosts"

@@ -30,7 +30,7 @@ Separate per service:
 | | DSH | T3 |
 |---|---|---|
 | State | `/var/lib/dsh-agent/{home,dsh}` | `/var/lib/dsh-agent/{t3,t3-home,pi,claude-code}` |
-| Runtime dir | `/run/dsh-agent` (+ `/run/user` alias) | `/run/t3-agent` (no alias) |
+| Runtime dir | `/run/dsh-agent` (+ `/run/user` alias) | `/run/t3-agent` (+ `/run/user` alias, needed by LibreOffice) |
 | Root tree | `/run/dsh-agent-roots/…` | `/run/t3-agent-roots/…` |
 | Log | `service.log` | `t3-service.log` (private; weekly copytruncate) |
 | Port / guard | 3080, `inet dsh_backend` | 3773, `inet t3_backend` |
