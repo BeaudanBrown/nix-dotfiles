@@ -177,12 +177,13 @@ let
           locked = false;
         };
         # Titles/commit messages default to Codex, which is not allowed here.
+        # Pin Haiku via Pi so they never fall back to the local LLM.
         textGenerationModelSelection = {
           value = {
             instanceId = "pi";
-            model = "default";
+            model = "claude-code/claude-haiku-5-5";
           };
-          locked = false;
+          locked = true;
         };
         defaultRuntimeMode = {
           value = "full-access";

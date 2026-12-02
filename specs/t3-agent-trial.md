@@ -63,7 +63,8 @@ after upgrades. It locks or sets:
 - Defaults (unlocked): new threads use Pi's default model, start in a new
   worktree (`defaultThreadEnvMode = worktree`; pick "Current checkout" per thread
   for quick edits), and T3-created worktrees go to
-  `/agent/.t3-worktrees`. Text generation (titles, commit messages) also uses Pi.
+  `/agent/.t3-worktrees`. Text generation (titles, commit messages) also uses Pi, pinned (locked) to
+  `claude-code/claude-haiku-5-5` rather than the local model.
 
 Environment also sets `DO_NOT_TRACK=1` and `T3CODE_TELEMETRY_ENABLED=false`.
 
