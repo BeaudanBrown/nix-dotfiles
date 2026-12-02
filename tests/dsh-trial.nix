@@ -363,6 +363,17 @@ assert lib.all
   ];
 assert !(lib.elem "(?d)**/.git" folder.ignorePatterns);
 assert !(lib.elem "(?d)**/*.sync-conflict-*" folder.ignorePatterns);
+# Toolchain caches are excluded everywhere; build/ and output/ only for ihp-roster.
+assert lib.all (p: lib.elem p folder.ignorePatterns) [
+  "(?d)**/.devenv*"
+  "(?d)**/.direnv"
+  "(?d)**/dist-newstyle"
+  "(?d)**/*.o"
+  "(?d)/personal/ihp-roster/build"
+  "(?d)/.t3-worktrees/ihp-roster/*/build"
+  "(?d)/.t3-worktrees/ihp-roster/*/Config/client_session_key.aes"
+];
+assert !(lib.any (p: p == "(?d)**/build" || p == "(?d)**/output" || p == "(?d)**/data") folder.ignorePatterns);
 assert lib.elem "t480" folder.devices && lib.elem "server" folder.devices;
 assert
   grill.home-manager.users.operator.home.sessionVariables.SECRETSPEC_PROVIDER == "bw://?server=https://pw.bepis.lol";

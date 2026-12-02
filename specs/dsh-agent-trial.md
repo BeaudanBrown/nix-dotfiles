@@ -120,9 +120,16 @@ a default ACL; files should allow the needed group access. Prefer creating or
 cloning projects directly under `/agent` so they inherit this policy.
 
 Syncthing includes Git metadata, uncommitted/untracked source, conflict files,
-lockfiles, databases and build outputs by default. Exclusions are limited to
-`node_modules`, `.venv`, Python bytecode and named Python tool caches. There is
-no blanket `.gitignore`, `.env`, `*.db`, `*.lock`, `data/` or `build/` exclusion.
+lockfiles, databases and project build outputs by default. Exclusions are
+limited to regenerable caches: `node_modules`, `.venv`, Python bytecode and
+named Python tool caches, plus Nix/Haskell toolchain caches (`.devenv*`,
+`.direnv`, `dist-newstyle`, `.ghci`, `*.o`, `*.dyn_o`, `*.hi`, `*.dyn_hi`). Only
+`ihp-roster` also excludes its generated `build/`, `output/` and
+`Config/client_session_key.aes`, by anchored path (its checkout and its T3
+worktrees under `/.t3-worktrees/ihp-roster/`). There is no blanket
+`.gitignore`, `.env`, `*.db`, `*.lock`, `data/`, `build/` or `output/` exclusion:
+Syncthing does not read `.gitignore`, and other projects keep data and reports
+there.
 **Do not put secrets or live database storage in `/agent`.** Use host-local
 state paths instead. User handles conflicts, host wake/sleep and handoff; there
 is no writer lock or coordination system.

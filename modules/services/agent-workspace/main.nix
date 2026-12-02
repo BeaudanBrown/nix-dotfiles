@@ -72,8 +72,28 @@ in
     ];
     ignorePerms = true;
     # Deliberately NOT the existing documents folder's broad ignore policy:
-    # Git, untracked files, conflict files, data and build outputs are retained.
+    # Git, untracked files, conflict files and data are retained. Only
+    # regenerable toolchain caches are excluded: with T3 creating a worktree per
+    # thread, each one would otherwise replicate gigabytes of build output.
     ignorePatterns = [
+      # Toolchain caches, in every project (none are tracked by any project).
+      "(?d)**/.devenv*"
+      "(?d)**/.direnv"
+      "(?d)**/dist-newstyle"
+      "(?d)**/.ghci"
+      "(?d)**/*.o"
+      "(?d)**/*.dyn_o"
+      "(?d)**/*.hi"
+      "(?d)**/*.dyn_hi"
+      # ihp-roster only: generated build and output trees, plus the generated
+      # session key. Paths are anchored, so other projects' build/ and output/
+      # (data, reports) keep syncing. T3 worktrees live under /.t3-worktrees.
+      "(?d)/personal/ihp-roster/build"
+      "(?d)/personal/ihp-roster/output"
+      "(?d)/personal/ihp-roster/Config/client_session_key.aes"
+      "(?d)/.t3-worktrees/ihp-roster/*/build"
+      "(?d)/.t3-worktrees/ihp-roster/*/output"
+      "(?d)/.t3-worktrees/ihp-roster/*/Config/client_session_key.aes"
       "(?d)**/node_modules"
       "(?d)**/.venv"
       "(?d)**/__pycache__"
