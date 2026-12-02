@@ -1,6 +1,17 @@
-{ config, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   rawTmux = pkgs.tmux.rawTmux;
+  # Desktop hosts autologin into Hyprland (UWSM), whose environment
+  # (HYPRLAND_INSTANCE_SIGNATURE, WAYLAND_DISPLAY, ...) reaches the user manager
+  # before graphical-session.target. Starting there gives every pane and
+  # run-shell the desktop environment. Headless hosts keep starting at boot.
+  graphical = config.programs.hyprland.enable;
+  sessionTarget = if graphical then "graphical-session.target" else "default.target";
   start = pkgs.writeShellApplication {
     name = "tmux-shared-start";
     runtimeInputs = [
@@ -30,7 +41,8 @@ in
   users.users.${config.hostSpec.username}.linger = true;
   systemd.user.services.tmux-shared = {
     description = "Independent shared tmux server (never replaced during rebuild)";
-    wantedBy = [ "default.target" ];
+    wantedBy = [ sessionTarget ];
+    after = lib.optional graphical sessionTarget;
     before = [ "pi-matrix-bridge.service" ];
     unitConfig.ConditionUser = config.hostSpec.username;
     restartIfChanged = false;
@@ -54,4 +66,14 @@ in
       UMask = "0077";
     };
   };
+
+  # Default clients are connect-only. An SSH login before (or without) a
+  # desktop session starts the managed server so the shell can attach to it.
+  # Runs before the auto-attach in modules/cli/zsh/minimal.nix (order 550).
+  hm.primary.programs.zsh.initContent = lib.mkOrder 540 ''
+    if [[ -n $SSH_CONNECTION && -z $TMUX && $TERM != *screen* && $TERM != *tmux* ]] \
+      && ! tmux has-session 2>/dev/null; then
+      systemctl --user start tmux-shared.service
+    fi
+  '';
 }

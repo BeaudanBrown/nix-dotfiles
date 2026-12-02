@@ -33,6 +33,24 @@
   # gtk.gtk4.theme = config.gtk.theme;
 
   hm.primary = {
+    # tmux-shared keeps the environment of the session that started it. After a
+    # Hyprland restart or re-login, point each prompt at the live instance.
+    # The common case is one socket test; the glob only runs when it is stale.
+    programs.zsh.initContent = ''
+      _hyprland_refresh_instance() {
+        local run=''${XDG_RUNTIME_DIR:-/run/user/$UID}/hypr
+        [[ -n $HYPRLAND_INSTANCE_SIGNATURE && -S $run/$HYPRLAND_INSTANCE_SIGNATURE/.socket.sock ]] && return
+        local -a sockets=($run/*/.socket.sock(Nom))
+        if (( $#sockets )); then
+          export HYPRLAND_INSTANCE_SIGNATURE=''${''${sockets[1]:h}:t}
+        else
+          unset HYPRLAND_INSTANCE_SIGNATURE
+        fi
+      }
+      autoload -Uz add-zsh-hook
+      add-zsh-hook precmd _hyprland_refresh_instance
+    '';
+
     xdg.portal = {
       enable = true;
       config = {

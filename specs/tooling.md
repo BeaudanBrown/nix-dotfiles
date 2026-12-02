@@ -643,10 +643,21 @@ transient activation service, activation lock, or candidate GC root. Direct
 Terminal-independent activation is not a guarantee of this wrapper; shared tmux
 survives relay replacement because its process ownership is independent.
 
-On GRILL and NAS the lingering user manager starts `tmux-shared.service` at
-boot, before the bridge. Default clients connect only: if the service is down,
-inspect `systemctl --user status tmux-shared` instead of starting an unmanaged
-server. GRILL's interactive Zsh panes load the packaged Ghostty hook when not
+On NAS the lingering user manager starts `tmux-shared.service` at boot, before
+the bridge. On Hyprland hosts (GRILL) it starts from `graphical-session.target`
+instead: greetd autologins into Hyprland under UWSM, which exports
+`HYPRLAND_INSTANCE_SIGNATURE`, `WAYLAND_DISPLAY` etc. to the user manager first,
+so every pane and `run-shell` gets the desktop environment. Do not add these to
+tmux `update-environment`: an SSH attach would unset them. After a Hyprland
+restart or re-login the server keeps the old signature; a Zsh `precmd` hook
+(`modules/desktop/hyprland/work.nix`) re-points stale shells at the live
+instance with one socket test per prompt. Default clients connect only. An
+interactive SSH login with no server (desktop not up, or not logged in) runs
+`systemctl --user start tmux-shared` before auto-attach, so it is still the
+managed server; it lacks desktop variables until its next start. If the service
+fails, inspect `systemctl --user status tmux-shared` instead of starting an
+unmanaged server. GRILL's Matrix bridge is disabled (T3 replaces it); its
+settings remain so native-session discovery and re-enabling are unchanged. GRILL's interactive Zsh panes load the packaged Ghostty hook when not
 inherited, so insert/command cursor shapes work without modifying tmux mouse
 bindings or exporting a graphical terminal environment. The foreground server owns the existing runtime socket independently of the Pi relay. Its
 startup PATH combines current host/user profiles with pinned boot tools: panes
