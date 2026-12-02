@@ -23,6 +23,7 @@
           cp -rL --no-preserve=mode ${config.services.authentik.authentikComponents.staticWorkdirDeps}/blueprints/. "$out/"
           mkdir -p "$out/nas"
           cp ${../../hosted-services/forgejo/blueprint.yaml} "$out/nas/forgejo.yaml"
+          cp ${../../hosted-services/tududi/blueprint.yaml} "$out/nas/tududi.yaml"
           cp ${./beau.yaml} "$out/nas/beau.yaml"
           cp ${./passkey-first.yaml} "$out/nas/passkey-first.yaml"
         ''

@@ -4,7 +4,10 @@
   ...
 }:
 let
-  domain = "tasks.bepis.lol";
+  domain = "tudu.bepis.lol";
+  # Must match the application slug and redirect URI in ./blueprint.yaml.
+  oidcSlug = "authentik";
+  oidcIssuer = "https://auth.bepis.lol/application/o/tududi/";
   portKey = "tududi";
 
   dataRoot = "/var/lib/tududi";
@@ -24,6 +27,7 @@ let
     "tududi/session-secret"
     "tududi/encryption-key"
     "tududi/admin-password"
+    "tududi/oidc-client-secret"
   ];
 in
 {
@@ -69,10 +73,16 @@ in
     ];
   };
 
-  sops.secrets = lib.genAttrs secretNames (_: {
+  sops.secrets = lib.genAttrs secretNames (name: {
     sopsFile = lib.custom.sopsFileForModule __curPos.file;
     mode = "0400";
+    restartUnits = lib.optional (name == "tududi/oidc-client-secret") "authentik-worker.service";
   });
+
+  # The Authentik blueprint reads the same client secret from a credential.
+  systemd.services.authentik-worker.serviceConfig.LoadCredential = [
+    "tududi-secret:${config.sops.secrets."tududi/oidc-client-secret".path}"
+  ];
 
   sops.templates."tududi.env" = {
     mode = "0400";
@@ -82,6 +92,7 @@ in
       TUDUDI_ENCRYPTION_KEY=${config.sops.placeholder."tududi/encryption-key"}
       ENCRYPTION_KEY=${config.sops.placeholder."tududi/encryption-key"}
       TUDUDI_USER_PASSWORD=${config.sops.placeholder."tududi/admin-password"}
+      OIDC_CLIENT_SECRET=${config.sops.placeholder."tududi/oidc-client-secret"}
     '';
   };
 
@@ -131,6 +142,19 @@ in
       UPGRADE_INSECURE_REQUESTS = "true";
 
       TUDUDI_USER_EMAIL = config.hostSpec.email;
+
+      # Sign in through Authentik. The blueprint restricts the application
+      # to beau and asserts a verified email. On first SSO login tududi links
+      # the identity to the existing account with the same email (the admin
+      # created above); that linking is part of auto-provisioning, so it must
+      # stay on. Only beau can reach this provider, so no one else is created.
+      OIDC_ENABLED = "true";
+      OIDC_PROVIDER_NAME = "Authentik";
+      OIDC_PROVIDER_SLUG = oidcSlug;
+      OIDC_ISSUER_URL = oidcIssuer;
+      OIDC_CLIENT_ID = "nas-tududi";
+      OIDC_SCOPE = "openid profile email";
+      OIDC_AUTO_PROVISION = "true";
 
       # CalDAV is always on in 2.x; this serves one calendar per project.
       CALDAV_PROJECTS_AS_CALENDARS = "true";

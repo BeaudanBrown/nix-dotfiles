@@ -1,0 +1,54 @@
+version: 1
+metadata:
+  name: NAS - tududi OIDC
+entries:
+  # Authentik's managed email mapping reports email_verified: false (since
+  # 2025.10). tududi refuses to link or provision an SSO identity without a
+  # verified email. Only beau can use this application (binding below), and
+  # that account's email is set declaratively, so assert it as verified here.
+  - id: tududi-email-scope
+    model: authentik_providers_oauth2.scopemapping
+    identifiers:
+      name: NAS - tududi verified email
+    attrs:
+      scope_name: email
+      description: Email address (verified)
+      expression: |
+        return {
+            "email": request.user.email,
+            "email_verified": True,
+        }
+  - id: tududi-provider
+    model: authentik_providers_oauth2.oauth2provider
+    identifiers:
+      name: tududi
+    attrs:
+      client_id: nas-tududi
+      client_type: confidential
+      client_secret: !File /run/credentials/authentik-worker.service/tududi-secret
+      authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+      invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+      signing_key: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]
+      redirect_uris:
+        - matching_mode: strict
+          url: https://tudu.bepis.lol/api/oidc/callback/authentik
+      property_mappings:
+        - !KeyOf tududi-email-scope
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-openid]]
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
+  - id: tududi-app
+    model: authentik_core.application
+    identifiers:
+      slug: tududi
+    attrs:
+      name: tududi
+      provider: !KeyOf tududi-provider
+      meta_launch_url: https://tudu.bepis.lol
+      policy_engine_mode: all
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf tududi-app
+      order: 0
+    attrs:
+      user: !Find [authentik_core.user, [username, beau]]
+      failure_result: false
