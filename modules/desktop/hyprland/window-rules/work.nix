@@ -28,6 +28,7 @@ let
     (matchClass "(t480)")
     (matchClass "(grill)")
     (matchClass "(bottom)")
+    (matchClass "(com.t3tools.T3Code)")
     (matchClass "(signal)")
     (matchClass "(element-desktop)")
     (matchClass "(brave-browser)")

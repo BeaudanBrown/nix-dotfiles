@@ -344,7 +344,14 @@ in
       title = "rozzy";
     }
     {
+      # Super+T toggles T3 Code (desktop app from modules/services/t3/work.nix).
       key = "t";
+      app = "t3code-desktop";
+      workspace = "T3";
+      class = "com.t3tools.T3Code";
+    }
+    {
+      key = "semicolon";
       app = "ghostty --gtk-single-instance=false --title=bottom -e ssh bottom";
       workspace = "bottom";
       title = "bottom";
