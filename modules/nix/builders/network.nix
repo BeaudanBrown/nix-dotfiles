@@ -38,6 +38,16 @@ in
     distributedBuilds = buildMachines != [ ];
   };
 
+  # The nix daemon connects as root with BatchMode, so the host key must be
+  # known system-wide; ssh looks it up under the aliased HostName.
+  programs.ssh.knownHosts.nas = {
+    hostNames = [
+      "nas"
+      "nas.lan"
+    ];
+    publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICSch+BJ/RItQ+mCb+2ujuMXCvI6ZhEPmTbfKg14dJ8f";
+  };
+
   programs.ssh.extraConfig = lib.mkAfter ''
     Host nas-builder
       HostName nas
