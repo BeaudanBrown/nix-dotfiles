@@ -636,7 +636,8 @@ just deploy <hostname>
 
 ## Independent native Pi and shared tmux lifetimes (GRILL and NAS)
 
-`nr` generates host imports and runs `nh os switch` with the dotfiles flake,
+`nr` generates host imports and runs `nh os switch` with the dotfiles flake
+(`hostSpec.dotfiles`; set in `all-hosts.json` to the shared checkout `/agent/personal/nix-dotfiles` on grill, nas, laptop and t480),
 restoring the original build/activation interface. It does not use a custom
 transient activation service, activation lock, or candidate GC root. Direct
 `nixos-rebuild` and remote deployment commands retain their own semantics.

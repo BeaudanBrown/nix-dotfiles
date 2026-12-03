@@ -4,7 +4,7 @@ default:
 
 sops_host := "nas"
 sops_repo := "/home/beau/sops-secrets"
-sops_dotfiles_repo := "/home/beau/documents/nix-dotfiles"
+sops_dotfiles_repo := "/agent/personal/nix-dotfiles"
 
 # Update the flake
 update:

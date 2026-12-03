@@ -72,6 +72,7 @@
     },
     "grill": {
       "ageHostKey": "age14gdraea0t4kmgfzw2e6l2mzmtjv4rslekszc7mgfj2jj645y85qs2z2vfc",
+      "dotfiles": "/agent/personal/nix-dotfiles",
       "hostName": "grill",
       "roots": [
         "minimal",
@@ -112,6 +113,7 @@
     },
     "laptop": {
       "ageHostKey": "age1ta8989w025p3yzxdyan8827a0l05hagm6ac4g9dfnl6xwwmupacsxz3kd0",
+      "dotfiles": "/agent/personal/nix-dotfiles",
       "hostName": "laptop",
       "roots": [
         "minimal",
@@ -134,6 +136,7 @@
     },
     "nas": {
       "ageHostKey": "age19v6f4dtenths5ykglat3lmfnfw2wy6yx33um7qyjwzmwk7ndr5lsdrc2a0",
+      "dotfiles": "/agent/personal/nix-dotfiles",
       "hostName": "nas",
       "roots": [
         "minimal",
@@ -198,6 +201,7 @@
     },
     "t480": {
       "ageHostKey": "age1xcfyee2ujfad8sq8u83rc23ht4akjthrhgx6tn4qef0uq9gh4pss2etw8v",
+      "dotfiles": "/agent/personal/nix-dotfiles",
       "hostName": "t480",
       "roots": [
         "minimal",

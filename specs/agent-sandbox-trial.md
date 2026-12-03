@@ -87,7 +87,7 @@ unknown controls or repair arbitrary ownership to make the test pass.
    ```
    Only after separate build/activation approval:
    ```sh
-   sudo nixos-rebuild switch --flake /home/beau/documents/nix-dotfiles#grill
+   sudo nixos-rebuild switch --flake /agent/personal/nix-dotfiles#grill
    ```
    This installs the dedicated identity and declaration, not source ACLs or a
    running service. Verify `systemctl is-active agent-sandbox.service` is inactive.
