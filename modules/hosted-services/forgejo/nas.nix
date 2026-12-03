@@ -78,7 +78,12 @@ in
         ACCOUNT_LINKING = "disabled";
         USERNAME = "nickname";
       };
-      repository.DEFAULT_PRIVATE = "private";
+      repository = {
+        DEFAULT_PRIVATE = "private";
+        # Agents push as beau over SSH and have no API token: pushing to a new
+        # beau/<name> creates it (private, per DEFAULT_PRIVATE).
+        ENABLE_PUSH_CREATE_USER = true;
+      };
       session.COOKIE_SECURE = true;
       openid.ENABLE_OPENID_SIGNIN = false;
       openid.ENABLE_OPENID_SIGNUP = false;
