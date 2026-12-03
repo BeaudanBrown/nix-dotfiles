@@ -11,9 +11,10 @@ and Orca are out of scope.
   owns threads, terminals, Git and state, and drives **Pi** as the only agent.
   Pi does the model work. Both come from the same `nix-ai-tools` pin as DSH
   (t3code 0.1.13, pi 1.7.0); `nix flake update nix-ai-tools` upgrades all three.
-  T3 is built with `providerPackages = [ pi ]`: T3 launches only Pi. The
-  separately pinned Claude Code CLI is available only to Pi's
-  `pi-claude-code` subscription extension.
+  T3 is built with `providerPackages = [ pi ]`: T3 launches Pi for
+  chats. The separately pinned Claude Code CLI serves Pi's `pi-claude-code`
+  subscription extension and a locked native `claudeAgent` instance used for
+  text generation and usage display (see Policy below).
 - Modules: `modules/services/t3/{main,grill,nas}.nix`. Only grill sets
   `services.t3Trial.enable`; it asserts `services.dshTrial.enable` because it
   reuses DSH's identity, NFS guard, Git signer and slice.
@@ -63,8 +64,12 @@ after upgrades. It locks or sets:
 - Defaults (unlocked): new threads use Pi's default model, start in a new
   worktree (`defaultThreadEnvMode = worktree`; pick "Current checkout" per thread
   for quick edits), and T3-created worktrees go to
-  `/agent/.t3-worktrees`. Text generation (titles, commit messages) also uses Pi, pinned (locked) to
-  `claude-code/claude-haiku-5-5` rather than the local model.
+  `/agent/.t3-worktrees`. Text generation (titles, commit messages) uses a native, locked `claudeAgent`
+  instance (pinned Claude Code CLI, `CLAUDE_CONFIG_DIR` = the shared
+  `claude-code` dir) pinned to `claude-haiku-5-5`. Pi cannot do it: T3 runs Pi
+  text generation with `--no-extensions`, so the `pi-claude-code` models are
+  missing and titles timed out. The same instance lets T3 show Claude
+  subscription usage.
 
 Environment also sets `DO_NOT_TRACK=1` and `T3CODE_TELEMETRY_ENABLED=false`.
 

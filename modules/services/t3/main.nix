@@ -176,12 +176,26 @@ let
           };
           locked = false;
         };
+        # Native Claude Code instance: gives T3 the subscription usage display
+        # and text generation that does not depend on Pi extensions.
+        "providerInstances.claudeAgent" = {
+          value = {
+            driver = "claudeAgent";
+            enabled = true;
+            config = {
+              enabled = true;
+              homePath = claudeCodeDir;
+            };
+          };
+          locked = true;
+        };
         # Titles/commit messages default to Codex, which is not allowed here.
-        # Pin Haiku via Pi so they never fall back to the local LLM.
+        # Pi runs text generation with --no-extensions, so its claude-code
+        # provider is unavailable there; use the native Claude instance.
         textGenerationModelSelection = {
           value = {
-            instanceId = "pi";
-            model = "claude-code/claude-haiku-5-5";
+            instanceId = "claudeAgent";
+            model = "claude-haiku-5-5";
           };
           locked = true;
         };
@@ -219,7 +233,21 @@ let
         browserCookieImport = false;
         updates.mode = "off";
         providers = {
-          allowedDrivers = [ "pi" ];
+          allowedDrivers = [
+            "pi"
+            "claudeAgent"
+          ];
+          instances.claudeAgent = {
+            locked = true;
+            binaryPath = lib.getExe claudeCode;
+            # Credentials and the usage reader live in the shared Claude config dir.
+            environment = [
+              {
+                name = "CLAUDE_CONFIG_DIR";
+                value = claudeCodeDir;
+              }
+            ];
+          };
           instances.pi = {
             locked = true;
             binaryPath = lib.getExe pi;
