@@ -374,6 +374,26 @@ in
               thinkingFormat = "openai";
             };
           }
+          {
+            id = "qwen4-35b-a3b";
+            name = "Qwen4 35B-A3B (HPC)";
+            reasoning = true;
+            contextWindow = 131072;
+            maxTokens = 32768;
+            # Qwen4 reasoning_effort levels: off, low, high (default), xhigh.
+            thinkingLevelMap = {
+              off = "off";
+              minimal = "low";
+              low = "low";
+              medium = "high";
+              high = "high";
+              xhigh = "xhigh";
+            };
+            compat = {
+              supportsReasoningEffort = true;
+              thinkingFormat = "openai";
+            };
+          }
         ];
       };
     };
