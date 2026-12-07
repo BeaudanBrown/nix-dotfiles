@@ -37,17 +37,19 @@
     },
     "agent-workshop": {
       "inputs": {
+        "hyperbole": "hyperbole",
         "matt-pocock-skills": "matt-pocock-skills",
         "nixpkgs": "nixpkgs_2",
         "sec-tools-nixpkgs": "sec-tools-nixpkgs",
-        "treefmt-nix": "treefmt-nix"
+        "treefmt-nix": "treefmt-nix",
+        "tricorder": "tricorder"
       },
       "locked": {
-        "lastModified": 1795733797,
-        "narHash": "sha256-n6IOv3UM6tn31OmCfjJhHbZu+eDNgDWNLg7dMBKWlm8=",
+        "lastModified": 1796607544,
+        "narHash": "sha256-9xKxj/VoQzqBduDkzwE/3FPr3rf6oQJuG8Nv8T43weA=",
         "owner": "BeaudanBrown",
         "repo": "agent-workshop",
-        "rev": "51af1f931f987312760adaba89c909e58649afad",
+        "rev": "e3ab97e0be9d7c820432c5c7fe1e4ced30553198",
         "type": "github"
       },
       "original": {
@@ -857,6 +859,23 @@
         "type": "github"
       }
     },
+    "hyperbole": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1782927849,
+        "narHash": "sha256-GI7YcCsgxm+hsz5+ZO8UD3RQbH00p2Vdb5mwYiPECW0=",
+        "owner": "seanhess",
+        "repo": "hyperbole",
+        "rev": "eca1e565d3d7a4ebbd2c96319b7f9ded98a20fa9",
+        "type": "github"
+      },
+      "original": {
+        "owner": "seanhess",
+        "repo": "hyperbole",
+        "rev": "eca1e565d3d7a4ebbd2c96319b7f9ded98a20fa9",
+        "type": "github"
+      }
+    },
     "invoice-ai": {
       "inputs": {
         "flake-parts": "flake-parts_3",
@@ -1174,16 +1193,16 @@
     },
     "nixpkgs_2": {
       "locked": {
-        "lastModified": 1794872590,
-        "narHash": "sha256-E+XLAfnC7+bdr4qlEgRv6cdGmiqTU5oeFNKCha7epqQ=",
+        "lastModified": 1796288735,
+        "narHash": "sha256-T8KUB70oTLD9fjeCP0yS2gNVD4FiVTParnFUtZy42oI=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "f68407657ad294471eb4b2e65d193df26edf729f",
+        "rev": "dd3cfcafd3168dacca0c76edcb40f60247041ade",
         "type": "github"
       },
       "original": {
         "owner": "NixOS",
-        "ref": "nixos-26.05",
+        "ref": "nixos-26.11",
         "repo": "nixpkgs",
         "type": "github"
       }
@@ -2059,6 +2078,23 @@
       "original": {
         "owner": "numtide",
         "repo": "treefmt-nix",
+        "type": "github"
+      }
+    },
+    "tricorder": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796397707,
+        "narHash": "sha256-rCdlTw7qCBm3z9z3wPKJhGNVsADathOCqGLdxPRo+vA=",
+        "owner": "tweag",
+        "repo": "tricorder",
+        "rev": "1b4beeb122610d0a593cf948e4964259f7ea6010",
+        "type": "github"
+      },
+      "original": {
+        "owner": "tweag",
+        "repo": "tricorder",
+        "rev": "1b4beeb122610d0a593cf948e4964259f7ea6010",
         "type": "github"
       }
     },
