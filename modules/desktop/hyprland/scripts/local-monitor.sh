@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Navigation that ignores the headless Moonlight output. "Local" monitors are
 # every monitor except $LOCAL_MONITOR_EXCLUDE; the matching workspace is never
 # moved or focused from these commands.
@@ -67,7 +68,8 @@ move-workspace)
 	fi
 	target="$(next_local_monitor)"
 	if [[ -n $target ]]; then
-		dispatch moveworkspacetomonitor "$(jq -r '.id' <<<"$workspace") $target"
+		# Address by name: special workspaces have negative IDs that hyprctl parses as flags.
+		dispatch moveworkspacetomonitor "name:$(jq -r '.name' <<<"$workspace") $target"
 	fi
 	;;
 

@@ -76,11 +76,16 @@ run "move-window with no active window does nothing" move-window ""
 activewindow 0xa ghostty
 
 monitors DP-1 2
-run "move-workspace to next local" move-workspace "moveworkspacetomonitor 1 DP-2"
+run "move-workspace to next local" move-workspace "moveworkspacetomonitor name:ghostty DP-2"
 monitors DP-2 2
-run "move-workspace wraps past STREAM" move-workspace "moveworkspacetomonitor 2 DP-1"
+run "move-workspace wraps past STREAM" move-workspace "moveworkspacetomonitor name:Brave DP-1"
 monitors STREAM 2
 run "move-workspace does nothing while STREAM focused" move-workspace ""
+
+# Special workspaces (negative IDs) are movable, addressed by name.
+monitors DP-1 2
+jq '(.[0].activeWorkspace) = {id:-1343,name:"special:scratch"}' "$work/monitors.json" >"$work/m.tmp" && mv "$work/m.tmp" "$work/monitors.json"
+run "move-workspace moves a special workspace by name" move-workspace "moveworkspacetomonitor name:special:scratch DP-2"
 
 # Single local monitor: nothing to move to.
 jq -n '[{id:0,name:"eDP-1",focused:true,activeWorkspace:{id:1,name:"1"}}]' >"$work/monitors.json"
