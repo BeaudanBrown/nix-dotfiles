@@ -10,10 +10,16 @@ usage() {
 	exit 64
 }
 
+# Quote a value as a Lua string literal for use inside a dispatcher expression.
+lua_str() {
+	jq -Rn --arg s "$1" '$s'
+}
+
+# Run one Lua dispatcher expression, e.g. hl.dsp.focus({ monitor = "DP-1" }).
 dispatch() {
 	local result
-	if ! result="$(hyprctl dispatch "$@")" || [[ $result != ok ]]; then
-		echo "local-monitor: hyprctl dispatch $* failed: $result" >&2
+	if ! result="$(hyprctl dispatch "$1")" || [[ $result != ok ]]; then
+		echo "local-monitor: hyprctl dispatch $1 failed: $result" >&2
 		exit 1
 	fi
 }
@@ -42,7 +48,7 @@ case "${1:-}" in
 focus)
 	target="$(next_local_monitor)"
 	if [[ -n $target ]]; then
-		dispatch focusmonitor "$target"
+		dispatch "hl.dsp.focus({ monitor = $(lua_str "$target") })"
 	fi
 	;;
 
@@ -54,7 +60,7 @@ move-window)
 		'has("address") and .workspace.name != $ws' <<<"$active" >/dev/null || exit 0
 	target="$(next_local_monitor)"
 	if [[ -n $target ]]; then
-		dispatch movewindow "mon:$target"
+		dispatch "hl.dsp.window.move({ monitor = $(lua_str "$target") })"
 	fi
 	;;
 
@@ -69,7 +75,14 @@ move-workspace)
 	target="$(next_local_monitor)"
 	if [[ -n $target ]]; then
 		# Address by name: special workspaces have negative IDs that hyprctl parses as flags.
-		dispatch moveworkspacetomonitor "name:$(jq -r '.name' <<<"$workspace") $target"
+		# Numbered workspaces are named by their number, which "name:" rejects, so use the id.
+		name="$(jq -r '.name' <<<"$workspace")"
+		if [[ $name =~ ^[0-9]+$ || $name == special:* ]]; then
+			selector="$name"
+		else
+			selector="name:$name"
+		fi
+		dispatch "hl.dsp.workspace.move({ workspace = $(lua_str "$selector"), monitor = $(lua_str "$target") })"
 	fi
 	;;
 
@@ -89,7 +102,7 @@ window-previous)
     | (.[0].address // empty)
   ' < <(hyprctl -j clients))"
 	if [[ -n $address ]]; then
-		dispatch focuswindow "address:$address"
+		dispatch "hl.dsp.focus({ window = $(lua_str "address:$address") })"
 	fi
 	;;
 

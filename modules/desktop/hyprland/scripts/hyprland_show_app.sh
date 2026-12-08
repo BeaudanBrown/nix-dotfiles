@@ -98,12 +98,42 @@ wait_for_app_pid() {
 	return 1
 }
 
+# Lua string literal for a value spliced into a dispatcher expression.
+lua_str() {
+	jq -Rn --arg s "$1" '$s'
+}
+
+# Hyprland 0.57 refuses "name:<digits>", and a numbered workspace's name is its
+# number, so address those by id and everything else by name.
+ws_selector() {
+	if [[ $1 =~ ^[0-9]+$ ]]; then
+		printf '%s' "$1"
+	else
+		printf 'name:%s' "$1"
+	fi
+}
+
+# Run one Lua dispatcher expression through hyprctl.
+dispatch() {
+	hyprctl dispatch "$1"
+}
+
+move_app_to() { # move_app_to <workspace-name> [silent]
+	local follow=true
+	[[ ${2:-} == silent ]] && follow=false
+	dispatch "hl.dsp.window.move({ workspace = $(lua_str "$(ws_selector "$1")"), follow = $follow, window = $(lua_str "address:$(app_address)") })"
+}
+
+focus_app() {
+	dispatch "hl.dsp.focus({ window = $(lua_str "address:$(app_address)") })"
+}
+
 launch_app() {
 	echo "Launching $APP_NAME"
 
 	if [ "$PULL" = false ] && [ "$CUR_WORKSPACE_NAME" != "$WORKSPACE_NAME" ]; then
 		echo "Launching on app workspace"
-		hyprctl dispatch exec "[workspace name:$WORKSPACE_NAME] $APP_NAME"
+		dispatch "hl.dsp.exec_cmd($(lua_str "$APP_NAME"), { workspace = $(lua_str "$(ws_selector "$WORKSPACE_NAME")") })"
 
 		# Some apps (notably Chromium/Brave single-instance launches) can ignore
 		# Hyprland's exec workspace token and map on the currently focused
@@ -111,8 +141,8 @@ launch_app() {
 		# is not required to move the window.
 		if APP_PID=$(wait_for_app_pid); then
 			echo "$APP_PID" >"$PID_PATH"
-			hyprctl dispatch movetoworkspace name:"$WORKSPACE_NAME",address:"$(app_address)"
-			hyprctl dispatch focuswindow address:"$(app_address)"
+			move_app_to "$WORKSPACE_NAME"
+			focus_app
 		fi
 	else
 		echo "Launching app where it is"
@@ -155,14 +185,14 @@ if [ "$CUR_WORKSPACE_NAME" == "$WORKSPACE_NAME" ]; then
 		echo "The app is with us"
 		if [ "$PULL" = false ]; then
 			echo "Go to previous workspace"
-			hyprctl dispatch workspace name:"$CUR_WORKSPACE_NAME"
+			dispatch "hl.dsp.focus({ workspace = $(lua_str "$(ws_selector "$CUR_WORKSPACE_NAME")") })"
 		else
 			echo "TODO send all other apps away"
 		fi
 	else
 		echo "The app is not here, bring it back"
-		hyprctl dispatch movetoworkspace name:"$CUR_WORKSPACE_NAME",address:"$(app_address)"
-		hyprctl dispatch focuswindow address:"$(app_address)"
+		move_app_to "$CUR_WORKSPACE_NAME"
+		focus_app
 	fi
 else
 	echo "We are not on the apps designated workspace"
@@ -170,22 +200,22 @@ else
 		echo "The app is on our current workspace"
 		if [ "$PULL" = false ]; then
 			echo "Go with it to its workspace"
-			hyprctl dispatch movetoworkspace name:"$WORKSPACE_NAME",address:"$(app_address)"
-			hyprctl dispatch focuswindow address:"$(app_address)"
+			move_app_to "$WORKSPACE_NAME"
+			focus_app
 		else
 			echo "Send it to its designated workspace"
-			hyprctl dispatch movetoworkspacesilent name:"$WORKSPACE_NAME",address:"$(app_address)"
+			move_app_to "$WORKSPACE_NAME" silent
 		fi
 	else
 		echo "The app is on a different workspace"
 		if [ "$PULL" = false ]; then
 			echo "Go with it to its workspace"
-			hyprctl dispatch movetoworkspace name:"$WORKSPACE_NAME",address:"$(app_address)"
-			hyprctl dispatch focuswindow address:"$(app_address)"
+			move_app_to "$WORKSPACE_NAME"
+			focus_app
 		else
 			echo "Bring it here"
-			hyprctl dispatch movetoworkspace name:"$CUR_WORKSPACE_NAME",address:"$(app_address)"
-			hyprctl dispatch focuswindow address:"$(app_address)"
+			move_app_to "$CUR_WORKSPACE_NAME"
+			focus_app
 		fi
 	fi
 fi

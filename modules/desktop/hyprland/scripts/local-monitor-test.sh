@@ -15,7 +15,7 @@ if [[ $1 == -j ]]; then
 	cat "$FIXTURES/$2.json"
 elif [[ $1 == dispatch ]]; then
 	shift
-	echo "$*" >>"$DISPATCH_LOG"
+	echo "$1" >>"$DISPATCH_LOG"
 	echo ok
 fi
 FAKE
@@ -54,18 +54,18 @@ activewindow 0xa ghostty
 echo '[]' | clients
 
 monitors DP-1 2
-run "focus from DP-1 goes to DP-2" focus "focusmonitor DP-2"
+run "focus from DP-1 goes to DP-2" focus 'hl.dsp.focus({ monitor = "DP-2" })'
 monitors DP-2 2
-run "focus from DP-2 wraps to DP-1" focus "focusmonitor DP-1"
+run "focus from DP-2 wraps to DP-1" focus 'hl.dsp.focus({ monitor = "DP-1" })'
 monitors STREAM 2
-run "focus from STREAM returns to first local" focus "focusmonitor DP-1"
+run "focus from STREAM returns to first local" focus 'hl.dsp.focus({ monitor = "DP-1" })'
 monitors DP-2 -1
-run "focus ignores STREAM with lowest id" focus "focusmonitor DP-1"
+run "focus ignores STREAM with lowest id" focus 'hl.dsp.focus({ monitor = "DP-1" })'
 
 monitors DP-1 2
-run "move-window to next local" move-window "movewindow mon:DP-2"
+run "move-window to next local" move-window 'hl.dsp.window.move({ monitor = "DP-2" })'
 monitors DP-2 2
-run "move-window wraps past STREAM" move-window "movewindow mon:DP-1"
+run "move-window wraps past STREAM" move-window 'hl.dsp.window.move({ monitor = "DP-1" })'
 monitors STREAM 2
 run "move-window does nothing while STREAM focused" move-window ""
 monitors DP-1 2
@@ -76,16 +76,16 @@ run "move-window with no active window does nothing" move-window ""
 activewindow 0xa ghostty
 
 monitors DP-1 2
-run "move-workspace to next local" move-workspace "moveworkspacetomonitor name:ghostty DP-2"
+run "move-workspace to next local" move-workspace 'hl.dsp.workspace.move({ workspace = "name:ghostty", monitor = "DP-2" })'
 monitors DP-2 2
-run "move-workspace wraps past STREAM" move-workspace "moveworkspacetomonitor name:Brave DP-1"
+run "move-workspace wraps past STREAM" move-workspace 'hl.dsp.workspace.move({ workspace = "name:Brave", monitor = "DP-1" })'
 monitors STREAM 2
 run "move-workspace does nothing while STREAM focused" move-workspace ""
 
 # Special workspaces (negative IDs) are movable, addressed by name.
 monitors DP-1 2
 jq '(.[0].activeWorkspace) = {id:-1343,name:"special:scratch"}' "$work/monitors.json" >"$work/m.tmp" && mv "$work/m.tmp" "$work/monitors.json"
-run "move-workspace moves a special workspace by name" move-workspace "moveworkspacetomonitor name:special:scratch DP-2"
+run "move-workspace moves a special workspace by name" move-workspace 'hl.dsp.workspace.move({ workspace = "special:scratch", monitor = "DP-2" })'
 
 # Single local monitor: nothing to move to.
 jq -n '[{id:0,name:"eDP-1",focused:true,activeWorkspace:{id:1,name:"1"}}]' >"$work/monitors.json"
@@ -103,11 +103,11 @@ clients <<'JSON'
   {"address":"0xc","mapped":true,"hidden":false,"monitor":0,"workspace":{"name":"Slack"},"focusHistoryID":3}
 ]
 JSON
-run "window-previous skips the stream window" window-previous "focuswindow address:0xb"
+run "window-previous skips the stream window" window-previous 'hl.dsp.focus({ window = "address:0xb" })'
 
 monitors STREAM 2
 activewindow 0xs streaming
-run "window-previous from STREAM returns to newest local" window-previous "focuswindow address:0xa"
+run "window-previous from STREAM returns to newest local" window-previous 'hl.dsp.focus({ window = "address:0xa" })'
 
 clients <<'JSON'
 [{"address":"0xs","mapped":true,"hidden":false,"monitor":2,"workspace":{"name":"streaming"},"focusHistoryID":0}]
