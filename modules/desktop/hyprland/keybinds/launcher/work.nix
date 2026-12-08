@@ -40,16 +40,25 @@ in
       description = "Launcher entry for the Windows VM shortcut.";
     };
 
-    # Hyprland bind actions (dispatcher plus arguments) for monitor and
-    # previous-window/workspace navigation. Hosts with a headless streaming
+    # Hyprland Lua dispatcher expressions for monitor and previous-window or
+    # workspace navigation, passed to hl.bind. Hosts with a headless streaming
     # output override these so the output cannot be focused or moved to.
-    navigation = lib.mapAttrs (_: default: lib.mkOption { type = lib.types.str; inherit default; }) {
-      focusMonitor = "focusmonitor, +1";
-      moveWindow = "movewindow, mon:+1";
-      moveWorkspace = "moveworkspacetomonitor, e+0 +1";
-      workspacePrevious = "workspace,previous";
-      workspaceCycle = "workspace,m+1";
-      windowPrevious = "focusCurrentOrLast";
-    };
+    navigation =
+      lib.mapAttrs
+        (
+          _: default:
+          lib.mkOption {
+            type = lib.types.str;
+            inherit default;
+          }
+        )
+        {
+          focusMonitor = ''hl.dsp.focus({ monitor = "+1" })'';
+          moveWindow = ''hl.dsp.window.move({ monitor = "+1" })'';
+          moveWorkspace = ''hl.dsp.workspace.move({ monitor = "+1" })'';
+          workspacePrevious = ''hl.dsp.focus({ workspace = "previous" })'';
+          workspaceCycle = ''hl.dsp.focus({ workspace = "m+1" })'';
+          windowPrevious = "hl.dsp.focus({ last = true })";
+        };
   };
 }

@@ -1,26 +1,37 @@
 { config, lib, ... }:
 let
-  matchClass = class: { "match:class" = class; };
-  matchTitle = title: { "match:title" = title; };
+  # Hyprland 0.57 window rules are tables: `match` holds the selectors and every
+  # other attribute is an effect.
+  matchClass = class: { match.class = class; };
+  matchTitle = title: { match.title = title; };
   rule = effect: match: effect // match;
   rules = effect: matches: builtins.map (rule effect) matches;
 
+  # The old "5% 10%" sizes become expressions against the monitor size.
+  monitorFraction = x: y: [
+    "monitor_w*${toString x}"
+    "monitor_h*${toString y}"
+  ];
+
   defaultRules = [
-    (rule { float = "on"; } (matchClass "(.*)"))
+    (rule { float = true; } (matchClass "(.*)"))
   ];
-  onCursorWindows = rules { move = "onscreen cursor"; } [
-    ({
-      "match:class" = "(zoom)";
-      "match:title" = "(menu window)";
-    })
-  ];
-  rightClickWindows = rules { size = "5% 10%"; } [
-    ({
-      "match:class" = "(zoom)";
-      "match:title" = "(menu window)";
-    })
-  ];
-  tilingWindows = rules { tile = "on"; } [
+  # misc.new_float_force_onscreen (default 2) keeps the window fully visible,
+  # which is what the old `onscreen cursor` argument did.
+  onCursorWindows = rules {
+    move = [
+      "cursor_x"
+      "cursor_y"
+    ];
+  } [ zoomMenu ];
+  rightClickWindows = rules { size = monitorFraction 0.05 0.1; } [ zoomMenu ];
+  zoomMenu = {
+    match = {
+      class = "(zoom)";
+      title = "(menu window)";
+    };
+  };
+  tilingWindows = rules { tile = true; } [
     (matchClass "(com.mitchellh.ghostty)")
     (matchClass "(agent)")
     (matchClass "(nas)")
@@ -49,37 +60,39 @@ let
     (matchClass "(vlc)")
     (matchClass "(org.freecad.FreeCAD)")
   ];
-  fullscreenWindows = rules { fullscreen = "on"; } [
+  fullscreenWindows = rules { fullscreen = true; } [
     # Steam game windows, without fullscreening the Steam client itself.
     (matchClass "^(steam_app_[0-9]+)$")
     (matchClass "(VirtualBox Machine)")
-    ({
-      "match:class" = "(remote-viewer)";
-      "match:title" = "^(windows)$";
-    })
+    {
+      match = {
+        class = "(remote-viewer)";
+        title = "^(windows)$";
+      };
+    }
   ];
   nonFullscreenWindows = rules { suppress_event = "fullscreen maximize"; } [
     (matchClass "^(libreoffice.*)$")
   ];
-  tallWindows = rules { size = "30% 60%"; } [
+  tallWindows = rules { size = monitorFraction 0.3 0.6; } [
     (matchClass "(nm-openconnect-auth-dialog)")
   ];
-  largeWindows = rules { size = "60% 60%"; } [
+  largeWindows = rules { size = monitorFraction 0.6 0.6; } [
     (matchClass "(org.gnome.Nautilus)")
     (matchClass "(org.pulseaudio.pavucontrol)")
     (matchTitle "^(Connect to VPN .*)")
     (matchClass "(zoom)")
   ];
-  instantWindows = rules { no_anim = "on"; } [
+  instantWindows = rules { no_anim = true; } [
     (matchClass "(Rofi)")
   ];
   extraRules = [
-    (rule { size = "40% 80%"; } (matchClass "(org.pwmt.zathura)"))
+    (rule { size = monitorFraction 0.4 0.8; } (matchClass "(org.pwmt.zathura)"))
   ];
   noAnimationRules = [
-    (rule { no_anim = "on"; } (matchClass "^(ueberzugpp_.*)$"))
-    (rule { no_blur = "on"; } (matchClass "^(ueberzugpp_.*)$"))
-    (rule { no_shadow = "on"; } (matchClass "^(ueberzugpp_.*)$"))
+    (rule { no_anim = true; } (matchClass "^(ueberzugpp_.*)$"))
+    (rule { no_blur = true; } (matchClass "^(ueberzugpp_.*)$"))
+    (rule { no_shadow = true; } (matchClass "^(ueberzugpp_.*)$"))
     (rule { border_size = 0; } (matchClass "^(ueberzugpp_.*)$"))
   ];
 
@@ -104,14 +117,16 @@ in
     enable = true;
     xwayland.enable = true;
 
-    settings.windowrule =
+    settings.window_rule =
       namedRules
       ++ lib.optionals (config.hostSpec.hostName == "grill") [
         {
           name = "streaming-fullscreen";
-          "match:workspace" = "name:streaming";
-          "match:modal" = false;
-          fullscreen = "on";
+          match = {
+            workspace = "name:streaming";
+            modal = false;
+          };
+          fullscreen = true;
         }
       ];
   };

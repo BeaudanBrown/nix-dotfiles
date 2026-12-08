@@ -9,6 +9,16 @@ let
   dynamicStreaming = isGrill && !config.custom.sunshine.fixedStream;
   nav = config.hypr.navigation;
 
+  # Lua dispatcher expressions, so every bind below reads as `keys -> action`.
+  lua = lib.generators.toLua { };
+  dsp = {
+    exec = cmd: "hl.dsp.exec_cmd(${lua cmd})";
+    focusWorkspace = name: "hl.dsp.focus({ workspace = ${lua name} })";
+    moveToWorkspace = name: "hl.dsp.window.move({ workspace = ${lua name} })";
+    moveToWorkspaceSilent = name: "hl.dsp.window.move({ workspace = ${lua name}, follow = false })";
+    resize = x: y: "hl.dsp.window.resize({ x = ${toString x}, y = ${toString y}, relative = true })";
+  };
+
   # Build the hyprland_show_app command and 3 binds for each launcher
   launchProgram =
     {
@@ -26,33 +36,31 @@ let
         + (if title != null then " -t \"${title}\"" else "");
     in
     [
-      (
-        if dynamicStreaming && app == "steam" then
-          "SUPER, ${key}, exec, stream-session nav steam"
-        else
-          "SUPER, ${key}, exec, ${appCmd}"
-      )
-      (
-        if dynamicStreaming && app == "steam" then
-          "SUPERALT, ${key}, exec, stream-session nav steam-pull"
-        else
-          "SUPERALT, ${key}, exec, ${appCmd} -p"
-      )
-      "SUPERSHIFT, ${key}, movetoworkspace, name:${workspace}"
+      {
+        keys = "SUPER + ${key}";
+        action =
+          if dynamicStreaming && app == "steam" then dsp.exec "stream-session nav steam" else dsp.exec appCmd;
+      }
+      {
+        keys = "SUPER + ALT + ${key}";
+        action =
+          if dynamicStreaming && app == "steam" then
+            dsp.exec "stream-session nav steam-pull"
+          else
+            dsp.exec "${appCmd} -p";
+      }
+      {
+        keys = "SUPER + SHIFT + ${key}";
+        action = dsp.moveToWorkspace "name:${workspace}";
+      }
     ];
 
-  workspaces = [
-    "0"
-    "1"
-    "2"
-    "3"
-    "4"
-    "5"
-    "6"
-    "7"
-    "8"
-    "9"
-  ];
+  # Hyprland 0.57 rejects `name:<digits>`, so the number row targets the plain
+  # numbered workspaces. Workspace 0 does not exist, so the 0 key selects 10.
+  workspaces = map (n: {
+    key = toString n;
+    id = toString (if n == 0 then 10 else n);
+  }) (lib.range 0 9);
 
   rofiBrowse = pkgs.writeShellApplication {
     name = "rofi-browse";
@@ -165,7 +173,7 @@ let
       grim -c -o "$output" "$shot"
 
       # Fullscreen windows generally open on the focused Hyprland monitor.
-      hyprctl dispatch focusmonitor "$output" >/dev/null || true
+      hyprctl dispatch "hl.dsp.focus({ monitor = \"$output\" })" >/dev/null || true
       imv -i posthoc-screenshot -f -s full -b 000000 "$shot" &
       viewer_pid="$!"
 
@@ -209,70 +217,226 @@ let
     '';
   };
 
+  # `keys` uses hl.bind syntax ("SUPER + SHIFT + x"); `action` is a Lua
+  # dispatcher expression; `flags` is passed through as the bind options.
   baseBinds = [
     # Program launchers (rofi etc.)
-    "SUPER, space, exec, rofi -show drun -matching fuzzy"
-    "SUPER, p, exec, ${rofiBrowse}/bin/rofi-browse"
-    "SUPER, i, exec, ${pkgs.rofi-rbw-wayland}/bin/rofi-rbw"
+    {
+      keys = "SUPER + space";
+      action = dsp.exec "rofi -show drun -matching fuzzy";
+    }
+    {
+      keys = "SUPER + p";
+      action = dsp.exec "${rofiBrowse}/bin/rofi-browse";
+    }
+    {
+      keys = "SUPER + i";
+      action = dsp.exec "${pkgs.rofi-rbw-wayland}/bin/rofi-rbw";
+    }
 
     # Screenshot region to clipboard
-    ", Print, exec, ${pkgs.grim}/bin/grim -g \"$(${pkgs.slurp}/bin/slurp)\" - | wl-copy"
+    {
+      keys = "Print";
+      action = dsp.exec "${pkgs.grim}/bin/grim -g \"$(${pkgs.slurp}/bin/slurp)\" - | wl-copy";
+    }
 
     # Screenshot the monitor under the mouse, then crop that frozen image to clipboard.
-    "SHIFT, Print, exec, ${screenshot_monitor_region}/bin/screenshot_monitor_region"
+    {
+      keys = "SHIFT + Print";
+      action = dsp.exec "${screenshot_monitor_region}/bin/screenshot_monitor_region";
+    }
 
     # Legacy NAS-backed push-to-dictate fallback:
-    # "SUPER, z, exec, stt-dictate toggle"
+    # SUPER + z -> stt-dictate toggle
 
     # Local Moonshine streaming push-to-dictate
-    "SUPER, z, exec, stt-dictate-local toggle"
+    {
+      keys = "SUPER + z";
+      action = dsp.exec "stt-dictate-local toggle";
+    }
 
     # Push-to-assistant (STT → LLM → TTS + paste)
-    "SUPERSHIFT, z, exec, stt-assist toggle"
+    {
+      keys = "SUPER + SHIFT + z";
+      action = dsp.exec "stt-assist toggle";
+    }
 
     # Push-to-thought-capture (STT → structured thought store on grill)
-    "SUPERALT, z, exec, thought-capture toggle"
+    {
+      keys = "SUPER + ALT + z";
+      action = dsp.exec "thought-capture toggle";
+    }
 
     # Basic binds
-    "SUPER,x,exec,hyprlock"
-    "SUPERSHIFT,x,exec,systemctl hibernate"
-    "SUPER,q,killactive"
-    "SUPERSHIFT,e,exit"
-    "SUPER,f,fullscreen,1"
-    "SUPERSHIFT,f,fullscreen,0"
-    "SUPERSHIFT,space,togglefloating"
+    {
+      keys = "SUPER + x";
+      action = dsp.exec "hyprlock";
+    }
+    {
+      keys = "SUPER + SHIFT + x";
+      action = dsp.exec "systemctl hibernate";
+    }
+    {
+      keys = "SUPER + q";
+      action = "hl.dsp.window.close()";
+    }
+    {
+      keys = "SUPER + SHIFT + e";
+      action = "hl.dsp.exit()";
+    }
+    {
+      keys = "SUPER + f";
+      action = ''hl.dsp.window.fullscreen({ mode = "maximized" })'';
+    }
+    {
+      keys = "SUPER + SHIFT + f";
+      action = ''hl.dsp.window.fullscreen({ mode = "fullscreen" })'';
+    }
+    {
+      keys = "SUPER + SHIFT + space";
+      action = ''hl.dsp.window.float({ action = "toggle" })'';
+    }
 
     # Special workspace
-    "SUPER,u,togglespecialworkspace"
-    "SUPERSHIFT,u,movetoworkspacesilent,special"
+    {
+      keys = "SUPER + u";
+      action = ''hl.dsp.workspace.toggle_special("special")'';
+    }
+    {
+      keys = "SUPER + SHIFT + u";
+      action = dsp.moveToWorkspaceSilent "special";
+    }
 
-    "SUPER,TAB,${nav.workspacePrevious}"
-    "SUPERSHIFT,TAB,${nav.workspaceCycle}"
-    "ALT,TAB,${nav.windowPrevious}"
+    {
+      keys = "SUPER + TAB";
+      action = nav.workspacePrevious;
+    }
+    {
+      keys = "SUPER + SHIFT + TAB";
+      action = nav.workspaceCycle;
+    }
+    {
+      keys = "ALT + TAB";
+      action = nav.windowPrevious;
+    }
 
     # Media
-    "SUPERSHIFT, equal, exec, wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
-    "SUPERSHIFT, p, exec, playerctl play-pause"
-    "SUPER, period, exec, playerctl next"
-    "SUPER, comma, exec, playerctl previous"
+    {
+      keys = "SUPER + SHIFT + equal";
+      action = dsp.exec "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle";
+    }
+    {
+      keys = "SUPER + SHIFT + p";
+      action = dsp.exec "playerctl play-pause";
+    }
+    {
+      keys = "SUPER + period";
+      action = dsp.exec "playerctl next";
+    }
+    {
+      keys = "SUPER + comma";
+      action = dsp.exec "playerctl previous";
+    }
 
     # Monitor switching
-    "SUPER, h, ${nav.focusMonitor}"
-    "SUPERSHIFT, h, ${nav.moveWindow}"
-    "SUPERALT, h, ${nav.moveWorkspace}"
+    {
+      keys = "SUPER + h";
+      action = nav.focusMonitor;
+    }
+    {
+      keys = "SUPER + SHIFT + h";
+      action = nav.moveWindow;
+    }
+    {
+      keys = "SUPER + ALT + h";
+      action = nav.moveWorkspace;
+    }
 
     # Window focus
-    "SUPER, j, layoutmsg, cyclenext"
-    "SUPER, k, layoutmsg, cycleprev"
-    "SUPER, l, layoutmsg, focusmaster"
+    {
+      keys = "SUPER + j";
+      action = ''hl.dsp.layout("cyclenext")'';
+    }
+    {
+      keys = "SUPER + k";
+      action = ''hl.dsp.layout("cycleprev")'';
+    }
+    {
+      keys = "SUPER + l";
+      action = ''hl.dsp.layout("focusmaster")'';
+    }
 
     # Window movement
-    "SUPERSHIFT, j, layoutmsg, swapnext"
-    "SUPERSHIFT, k, layoutmsg, swapprev"
-    "SUPERSHIFT, l, layoutmsg, swapwithmaster"
+    {
+      keys = "SUPER + SHIFT + j";
+      action = ''hl.dsp.layout("swapnext")'';
+    }
+    {
+      keys = "SUPER + SHIFT + k";
+      action = ''hl.dsp.layout("swapprev")'';
+    }
+    {
+      keys = "SUPER + SHIFT + l";
+      action = ''hl.dsp.layout("swapwithmaster")'';
+    }
   ]
-  ++ map (n: "SUPER,${n},workspace,name:${n}") workspaces
-  ++ map (n: "SUPERSHIFT,${n},movetoworkspacesilent,name:${n}") workspaces;
+  ++ map (w: {
+    keys = "SUPER + ${w.key}";
+    action = dsp.focusWorkspace w.id;
+  }) workspaces
+  ++ map (w: {
+    keys = "SUPER + SHIFT + ${w.key}";
+    action = dsp.moveToWorkspaceSilent w.id;
+  }) workspaces;
+
+  # Held keys that repeat while down.
+  repeatBinds = [
+    {
+      keys = "SUPER + equal";
+      action = dsp.exec "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+";
+    }
+    {
+      keys = "SUPER + minus";
+      action = dsp.exec "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-";
+    }
+
+    {
+      keys = "SUPER + b";
+      action = dsp.exec "${pkgs.brightnessctl}/bin/brightnessctl set +10%";
+    }
+    {
+      keys = "SUPER + SHIFT + b";
+      action = dsp.exec "${pkgs.brightnessctl}/bin/brightnessctl set 10%-";
+    }
+
+    {
+      keys = "SUPER + CTRL + h";
+      action = dsp.resize (-20) 0;
+    }
+    {
+      keys = "SUPER + CTRL + l";
+      action = dsp.resize 20 0;
+    }
+    {
+      keys = "SUPER + CTRL + k";
+      action = dsp.resize 0 (-20);
+    }
+    {
+      keys = "SUPER + CTRL + j";
+      action = dsp.resize 0 20;
+    }
+  ];
+
+  toBind =
+    flags:
+    { keys, action }:
+    {
+      _args = [
+        keys
+        (lib.generators.mkLuaInline action)
+      ]
+      ++ lib.optional (flags != { }) flags;
+    };
 in
 {
   hypr.launchers = [
@@ -359,25 +523,24 @@ in
   ];
 
   hm.primary.wayland.windowManager.hyprland.settings = {
-    bindm = [
-      "SUPER,mouse:272,movewindow"
-      "SUPER,mouse:273,resizewindow"
-    ];
-
-    binde = [
-      "SUPER,equal, exec, wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+"
-      "SUPER,minus, exec, wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"
-
-      "SUPER,b, exec, ${pkgs.brightnessctl}/bin/brightnessctl set +10%"
-      "SUPERSHIFT,b, exec, ${pkgs.brightnessctl}/bin/brightnessctl set 10%-"
-
-      "SUPERCTRL, h, resizeactive, -20 0"
-      "SUPERCTRL, l, resizeactive, 20 0"
-      "SUPERCTRL, k, resizeactive, 0 -20"
-      "SUPERCTRL, j, resizeactive, 0 20"
-    ];
-
-    # Single place where we produce the Hyprland binds:
-    bind = baseBinds ++ lib.concatMap launchProgram config.hypr.launchers;
+    bind = [
+      # Move/resize windows with the mouse.
+      {
+        _args = [
+          "SUPER + mouse:272"
+          (lib.generators.mkLuaInline "hl.dsp.window.drag()")
+          { mouse = true; }
+        ];
+      }
+      {
+        _args = [
+          "SUPER + mouse:273"
+          (lib.generators.mkLuaInline "hl.dsp.window.resize()")
+          { mouse = true; }
+        ];
+      }
+    ]
+    ++ map (toBind { }) (baseBinds ++ lib.concatMap launchProgram config.hypr.launchers)
+    ++ map (toBind { repeating = true; }) repeatBinds;
   };
 }

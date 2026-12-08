@@ -10,7 +10,6 @@
       { lib, ... }:
       {
         programs.yazi.shellWrapperName = lib.mkDefault "yy";
-        wayland.windowManager.hyprland.configType = lib.mkDefault "hyprlang";
         xdg.userDirs.setSessionVariables = lib.mkDefault true;
       }
     )

@@ -2,8 +2,18 @@
 {
   hm.primary.wayland.windowManager.hyprland.settings = {
     monitor = [
-      "eDP-1, 1920x1080@60, 0x0, 1"
-      ", preferred, auto-up, 1"
+      {
+        output = "eDP-1";
+        mode = "1920x1080@60";
+        position = "0x0";
+        scale = 1;
+      }
+      {
+        output = "";
+        mode = "preferred";
+        position = "auto-up";
+        scale = 1;
+      }
     ];
     device = [
       {

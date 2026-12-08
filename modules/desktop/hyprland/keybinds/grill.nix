@@ -15,7 +15,7 @@ let
   );
   dynamicStreaming = !config.custom.sunshine.fixedStream;
   # The dynamic session controller owns navigation while it is enabled.
-  streamNav = action: "exec, stream-session nav ${action}";
+  streamNav = action: ''hl.dsp.exec_cmd("stream-session nav ${action}")'';
 in
 {
   hypr.launchers = [
@@ -38,12 +38,15 @@ in
         windowPrevious = streamNav "window-previous";
       }
     else
+      let
+        local = action: ''hl.dsp.exec_cmd("${localMonitor} ${action}")'';
+      in
       {
-        focusMonitor = "exec, ${localMonitor} focus";
-        moveWindow = "exec, ${localMonitor} move-window";
-        moveWorkspace = "exec, ${localMonitor} move-workspace";
+        focusMonitor = local "focus";
+        moveWindow = local "move-window";
+        moveWorkspace = local "move-workspace";
         # STREAM's workspace is pinned to STREAM, so per-monitor history cannot reach it.
-        workspacePrevious = "workspace, previous_per_monitor";
-        windowPrevious = "exec, ${localMonitor} window-previous";
+        workspacePrevious = ''hl.dsp.focus({ workspace = "previous_per_monitor" })'';
+        windowPrevious = local "window-previous";
       };
 }

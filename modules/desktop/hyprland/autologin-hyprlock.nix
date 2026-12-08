@@ -34,7 +34,17 @@ in
     };
   };
 
-  hm.primary.wayland.windowManager.hyprland.settings.exec-once = lib.mkBefore [
-    "${pkgs.hyprlock}/bin/hyprlock"
+  # Lock immediately on session start, ahead of every other startup command.
+  hm.primary.wayland.windowManager.hyprland.settings.on = lib.mkBefore [
+    {
+      _args = [
+        "hyprland.start"
+        (lib.generators.mkLuaInline ''
+          function()
+            hl.exec_cmd("${pkgs.hyprlock}/bin/hyprlock")
+          end
+        '')
+      ];
+    }
   ];
 }

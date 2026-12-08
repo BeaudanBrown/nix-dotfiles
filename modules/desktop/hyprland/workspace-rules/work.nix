@@ -7,7 +7,10 @@ let
       "agent"
       "rozzy"
     ]
-    |> builtins.map (name: "name:" + name + ", monitor:DP-1");
+    |> builtins.map (name: {
+      workspace = "name:" + name;
+      monitor = "DP-1";
+    });
   rightMonitorWorkspaces =
     [
       "Spotify"
@@ -16,13 +19,21 @@ let
       "Signal"
       "Caprine"
     ]
-    |> builtins.map (name: "name:" + name + ", monitor:DP-2");
+    |> builtins.map (name: {
+      workspace = "name:" + name;
+      monitor = "DP-2";
+    });
 in
 {
-  hm.primary.wayland.windowManager.hyprland.settings.workspace =
+  hm.primary.wayland.windowManager.hyprland.settings.workspace_rule =
     leftMonitorWorkspaces
     ++ rightMonitorWorkspaces
     ++ lib.optionals (config.hostSpec.hostName == "grill") [
-      "name:streaming,monitor:STREAM,default:true,persistent:true"
+      {
+        workspace = "name:streaming";
+        monitor = "STREAM";
+        default = true;
+        persistent = true;
+      }
     ];
 }

@@ -1,5 +1,6 @@
 {
   config,
+  lib,
   pkgs,
   ...
 }:
@@ -66,101 +67,141 @@
       ];
     };
 
-    wayland.windowManager.hyprland = {
-      enable = true;
-      xwayland.enable = true;
-      # UWSM owns the graphical-session systemd targets; Home Manager's
-      # Hyprland systemd integration conflicts with that startup model.
-      systemd.enable = false;
-      # TODO: Update to using lua
-      # wayland.windowManager.hyprland.configType = "lua";
-
-      settings = {
-        env = [
-          "NIXOS_OZONE_WL, 1" # for ozone-based and electron apps to run on wayland
-          "MOZ_ENABLE_WAYLAND, 1" # for firefox to run on wayland
-          "MOZ_WEBRENDER, 1" # for firefox to run on wayland
-          "XDG_SESSION_TYPE,wayland"
-          "WLR_NO_HARDWARE_CURSORS,1"
-          "WLR_RENDERER_ALLOW_SOFTWARE,1"
-        ];
-
-        general = {
-          no_focus_fallback = true;
-          gaps_out = 5;
-          layout = "master";
+    wayland.windowManager.hyprland =
+      let
+        # Hyprland 0.57 only reads hyprland.lua. Home Manager renders every
+        # `settings` attribute as an `hl.<name>(...)` call: options live under
+        # `config`, and calls taking several arguments use `_args`.
+        env = name: value: {
+          _args = [
+            name
+            value
+          ];
         };
-
-        master = {
-          mfact = 0.5;
+        curve = name: x0: y0: x1: y1: {
+          _args = [
+            name
+            {
+              type = "bezier";
+              points = [
+                [
+                  x0
+                  y0
+                ]
+                [
+                  x1
+                  y1
+                ]
+              ];
+            }
+          ];
         };
+        animation =
+          leaf: speed: bezier: style:
+          {
+            inherit leaf speed bezier;
+            enabled = true;
+          }
+          // lib.optionalAttrs (style != null) { inherit style; };
+      in
+      {
+        enable = true;
+        xwayland.enable = true;
+        # UWSM owns the graphical-session systemd targets; Home Manager's
+        # Hyprland systemd integration conflicts with that startup model.
+        systemd.enable = false;
+        configType = "lua";
 
-        cursor = {
-          inactive_timeout = 2;
-        };
-        input = {
-          accel_profile = "flat";
-          sensitivity = -0.2;
-          repeat_delay = 175;
-          repeat_rate = 50;
-          kb_options = "caps:escape,fn:escape";
-          natural_scroll = false;
-          follow_mouse = 2;
-          float_switch_override_focus = 0;
-          touchpad = {
-            natural_scroll = true;
-            scroll_factor = 0.3;
-            tap-and-drag = true;
+        settings = {
+          env = [
+            (env "NIXOS_OZONE_WL" "1") # for ozone-based and electron apps to run on wayland
+            (env "MOZ_ENABLE_WAYLAND" "1") # for firefox to run on wayland
+            (env "MOZ_WEBRENDER" "1") # for firefox to run on wayland
+            (env "XDG_SESSION_TYPE" "wayland")
+            (env "WLR_NO_HARDWARE_CURSORS" "1")
+            (env "WLR_RENDERER_ALLOW_SOFTWARE" "1")
+          ];
+
+          config = {
+            general = {
+              no_focus_fallback = true;
+              gaps_out = 5;
+              layout = "master";
+            };
+
+            master.mfact = 0.5;
+
+            cursor.inactive_timeout = 2;
+
+            input = {
+              accel_profile = "flat";
+              sensitivity = -0.2;
+              repeat_delay = 175;
+              repeat_rate = 50;
+              kb_options = "caps:escape,fn:escape";
+              natural_scroll = false;
+              follow_mouse = 2;
+              float_switch_override_focus = 0;
+              touchpad = {
+                natural_scroll = true;
+                scroll_factor = 0.3;
+                tap_and_drag = true;
+              };
+            };
+
+            misc = {
+              disable_hyprland_logo = true;
+              disable_splash_rendering = true;
+              mouse_move_focuses_monitor = false;
+              enable_anr_dialog = false;
+            };
+
+            animations.enabled = true;
+
+            binds = {
+              allow_workspace_cycles = true;
+              workspace_back_and_forth = true;
+            };
+
+            decoration = {
+              inactive_opacity = 0.90;
+              fullscreen_opacity = 1.0;
+              rounding = 7;
+            };
           };
-        };
 
-        misc = {
-          disable_hyprland_logo = true;
-          disable_splash_rendering = true;
-          mouse_move_focuses_monitor = false;
-          enable_anr_dialog = false;
-        };
-        gesture = [
-          "3, horizontal, workspace"
-        ];
-        animations = {
-          enabled = true;
-          bezier = [
-            "easein,0.1, 0, 0.5, 0"
-            "easeinback,0.35, 0, 0.95, -0.3"
+          gesture = [
+            {
+              fingers = 3;
+              direction = "horizontal";
+              action = "workspace";
+            }
+          ];
 
-            "easeinquint,0.755, 0.05, 0.855, 0.06"
-            "easeoutquint,0.23, 1, 0.32, 1"
+          curve = [
+            (curve "easein" 0.1 0 0.5 0)
+            (curve "easeinback" 0.35 0 0.95 (-0.3))
 
-            "easeout,0.5, 1, 0.9, 1"
-            "easeoutback,0.35, 1.35, 0.65, 1"
+            (curve "easeinquint" 0.755 0.05 0.855 0.06)
+            (curve "easeoutquint" 0.23 1 0.32 1)
 
-            "easeinout,0.45, 0, 0.55, 1"
+            (curve "easeout" 0.5 1 0.9 1)
+            (curve "easeoutback" 0.35 1.35 0.65 1)
+
+            (curve "easeinout" 0.45 0 0.55 1)
           ];
 
           animation = [
-            "fadeIn,1,2.5,easeout"
-            "windowsIn,1,2.5,easeoutback,slide"
+            (animation "fadeIn" 2.5 "easeout" null)
+            (animation "windowsIn" 2.5 "easeoutback" "slide")
 
-            "fadeOut,1,2.5,easein"
-            "windowsOut,1,2.5,easeinquint,slide"
+            (animation "fadeOut" 2.5 "easein" null)
+            (animation "windowsOut" 2.5 "easeinquint" "slide")
 
-            "windowsMove,1,5,easeoutquint"
-            "workspaces,1,2.6,easeoutquint,slidefade"
+            (animation "windowsMove" 5 "easeoutquint" null)
+            (animation "workspaces" 2.6 "easeoutquint" "slidefade")
           ];
         };
-        binds = {
-          allow_workspace_cycles = true;
-          workspace_back_and_forth = true;
-        };
-        decoration = {
-          inactive_opacity = 0.90;
-          fullscreen_opacity = 1.0;
-          rounding = 7;
-        };
-        # windowrulev2 = import ./home/windowrulev2.nix;
-        # workspace = import ./home/workspaceRules.nix;
       };
-    };
   };
 }
