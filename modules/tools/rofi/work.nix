@@ -10,7 +10,7 @@ in
   hm.primary.programs.rofi = {
     enable = true;
     package = pkgs.rofi;
-    extraConfig = {
+    settings = {
       show-icons = true;
       matching = "fuzzy";
       case-sensitive = false;
