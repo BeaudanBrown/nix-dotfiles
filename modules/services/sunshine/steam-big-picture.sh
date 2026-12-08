@@ -5,10 +5,11 @@ fail() {
 	exit 1
 }
 
+# Run one Lua dispatcher expression, e.g. hl.dsp.focus({ monitor = "STREAM" }).
 dispatch() {
 	local result
-	if ! result=$(hyprctl dispatch "$@") || [[ $result != ok ]]; then
-		fail "Hyprland rejected $*: $result"
+	if ! result=$(hyprctl dispatch "$1") || [[ $result != ok ]]; then
+		fail "Hyprland rejected $1: $result"
 	fi
 }
 
@@ -18,8 +19,8 @@ if ! hyprctl -j workspaces | jq -e 'any(.[]; .name == "streaming" and .monitor =
 	fail 'The streaming workspace is not on STREAM'
 fi
 
-dispatch focusmonitor STREAM
-dispatch workspace name:streaming
+dispatch 'hl.dsp.focus({ monitor = "STREAM" })'
+dispatch 'hl.dsp.focus({ workspace = "name:streaming" })'
 
 # Launch outside Sunshine's service cgroup, so ending or restarting the
 # stream service does not kill Steam or a running game.
@@ -38,11 +39,11 @@ done
 
 address=$(jq -er '.address | select(test("^0x[0-9a-fA-F]+$"))' <<<"$window")
 if [[ $(jq -r '.workspace.name' <<<"$window") != streaming ]]; then
-	dispatch movetoworkspacesilent "name:streaming,address:$address"
+	dispatch "hl.dsp.window.move({ workspace = \"name:streaming\", follow = false, window = \"address:$address\" })"
 fi
-dispatch focuswindow "address:$address"
+dispatch "hl.dsp.focus({ window = \"address:$address\" })"
 if [[ $(jq -r '.fullscreen' <<<"$window") != 2 ]]; then
-	dispatch fullscreenstate '2 2'
+	dispatch 'hl.dsp.window.fullscreen_state({ internal = 2, client = 2 })'
 fi
 
 for ((attempt = 0; attempt < 20; attempt++)); do

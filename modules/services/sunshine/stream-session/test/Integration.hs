@@ -89,40 +89,63 @@ split delimiter text = case break (== delimiter) text of
   (a,[]) -> [a]
   (a,_:rest) -> a : split delimiter rest
 
+-- The fake Hyprland now speaks the Lua dispatcher strings the controller sends.
 mutate :: World -> [String] -> (World, String)
-mutate w ["keyword", "monitor", value]
-  | failMode w = (w, "mode rejected")
-  | otherwise = case split ',' value of
-      _:dimensions:_ -> case split '@' dimensions of
-        [xy,rate] -> case split 'x' xy of
-          [x,y] -> (w { pendingMode = Just (read x,read y,read rate) }, "ok")
-          _ -> error "bad dimensions"
-        _ -> error "bad mode"
-      _ -> error "bad monitor specification"
-mutate w ["keyword", "workspace", _] = (w,"ok")
+mutate w ["eval", expression]
+  | "hl.monitor(" `isPrefixOf` expression =
+      if failMode w then (w, "mode rejected") else
+        case (quoted "mode" expression) of
+          Just mode -> case split '@' mode of
+            [xy,rate] -> case split 'x' xy of
+              [x,y] -> (w { pendingMode = Just (read x,read y,read rate) }, "ok")
+              _ -> error "bad dimensions"
+            _ -> error "bad mode"
+          Nothing -> error "bad monitor specification"
+  | "hl.workspace_rule(" `isPrefixOf` expression = (w, "ok")
+  | otherwise = error ("Unexpected fixture eval: " ++ expression)
 mutate w ["output", "create", "headless", "STREAM"] =
   (w { screens = screens w ++ [Screen "STREAM" 2 False (640,360,10) "streaming"] }, "ok")
-mutate w ["dispatch", operation, argument] = (change, "ok") where
-  change = case operation of
-    "focusmonitor" -> focus argument w
-    "movecursor" -> case words argument of
-      [x,y] -> w { pointer = (read x,read y) }
-      _ -> error "bad cursor"
-    "workspace" -> w { screens = map (\s -> if focused s then s { desk = drop 5 argument } else s) (screens w) }
-    "focuswindow" -> let a = drop 8 argument
-                         c = fromMaybe (error "missing fixture window") (find ((== a) . addr) (clients w))
-                     in (focus (if space c == "streaming" then "STREAM" else "DP-1") w) { active = a }
-    "fullscreenstate" -> case words argument of
-      value:_ -> changeClient (active w) (\c -> c { full = read value }) w
-      [] -> error "missing fullscreen mode"
-    "movetoworkspacesilent" -> case split ',' argument of
-      [destination,a] -> changeClient (drop 8 a) (\c -> c { space = drop 5 destination }) w
-      _ -> error "bad move"
-    "closewindow" -> if refuseClose w then w else w { clients = filter ((/= drop 8 argument) . addr) (clients w) }
-    "movewindow" -> w
-    "moveworkspacetomonitor" -> w
-    _ -> error ("Unexpected fixture dispatcher: " ++ operation)
+mutate w ["dispatch", expression] = (change, "ok") where
+  change = case dispatcher expression of
+    "hl.dsp.focus" | Just name <- quoted "monitor" expression -> focus name w
+                   | Just a <- quoted "window" expression ->
+                       let address = drop 8 a
+                           c = fromMaybe (error "missing fixture window") (find ((== address) . addr) (clients w))
+                       in (focus (if space c == "streaming" then "STREAM" else "DP-1") w) { active = address }
+                   | Just name <- quoted "workspace" expression ->
+                       w { screens = map (\s -> if focused s then s { desk = drop 5 name } else s) (screens w) }
+    "hl.dsp.cursor.move" -> w { pointer = (number "x" expression, number "y" expression) }
+    "hl.dsp.window.fullscreen_state" -> changeClient (active w) (\c -> c { full = number "internal" expression }) w
+    "hl.dsp.window.move"
+      | Just destination <- quoted "workspace" expression, Just a <- quoted "window" expression ->
+          changeClient (drop 8 a) (\c -> c { space = drop 5 destination }) w
+      | otherwise -> w
+    "hl.dsp.window.close" -> case quoted "window" expression of
+      Just a -> if refuseClose w then w else w { clients = filter ((/= drop 8 a) . addr) (clients w) }
+      Nothing -> error "close without window"
+    "hl.dsp.workspace.move" -> w
+    other -> error ("Unexpected fixture dispatcher: " ++ other)
 mutate _ args = error ("Unexpected fixture mutation: " ++ show args)
+
+-- The dispatcher name is everything before the first "(".
+dispatcher :: String -> String
+dispatcher = takeWhile (/= '(')
+
+-- Value of the first double-quoted string after `key = `.
+quoted :: String -> String -> Maybe String
+quoted key text = go text where
+  needle = key ++ " = \""
+  go [] = Nothing
+  go s | needle `isPrefixOf` s = Just (takeWhile (/= '"') (drop (length needle) s))
+       | otherwise = go (drop 1 s)
+
+-- Integer after `key = `.
+number :: String -> String -> Int
+number key text = go text where
+  needle = key ++ " = "
+  go [] = error ("missing " ++ key)
+  go s | needle `isPrefixOf` s = read (takeWhile (`elem` ("-0123456789" :: String)) (drop (length needle) s))
+       | otherwise = go (drop 1 s)
 
 fixture :: String -> [String] -> IO ()
 fixture name args = do

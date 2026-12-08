@@ -107,7 +107,11 @@ class UnlockTests(unittest.TestCase):
                     unlock.request_unlock(Path("/hyprlock"), wait=1, hyprctl_bin=Path("/hyprctl"))
                 )
                 ctl.assert_called_once_with(
-                    Path("/hyprctl"), "abc", unlock.os.getuid(), "dispatch", "focuswindow", "address:0x1"
+                    Path("/hyprctl"),
+                    "abc",
+                    unlock.os.getuid(),
+                    "dispatch",
+                    'hl.dsp.focus({ window = "address:0x1" })',
                 )
 
     def test_does_not_refocus_when_focus_survived_or_lock_stayed(self):

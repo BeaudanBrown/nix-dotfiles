@@ -72,7 +72,14 @@ def focused_address(binary, instance, uid):
 def restore_focus(binary, instance, uid, address):
     """Hyprland refocuses the window under the cursor on unlock, not the previous one."""
     if focused_address(binary, instance, uid) != address:
-        hyprctl(binary, instance, uid, "dispatch", "focuswindow", f"address:{address}")
+        # Hyprland 0.57 dispatches Lua expressions. `address` already matched ADDRESS.
+        hyprctl(
+            binary,
+            instance,
+            uid,
+            "dispatch",
+            f'hl.dsp.focus({{ window = "address:{address}" }})',
+        )
 
 
 def exited(fd, timeout):

@@ -52,8 +52,44 @@ ctl args = do
   response <- run "hyprctl" args
   unless (response == "ok\n" || response == "ok") $ dieIO ("hyprctl: " ++ response)
 
-dispatch :: String -> String -> IO ()
-dispatch action arg = ctl ["dispatch", action, arg]
+-- Hyprland 0.57 only speaks Lua: every action is a dispatcher expression.
+dispatch :: String -> IO ()
+dispatch expression = ctl ["dispatch", expression]
+
+-- Lua string literal. Escapes backslash and quote, so arbitrary names are safe.
+lua :: String -> String
+lua s = "\"" ++ concatMap escape s ++ "\""
+  where escape c | c == '\\' || c == '\"' = ['\\', c]
+                 | c == '\n' = "\\n"
+                 | otherwise = [c]
+
+-- 0.57 rejects "name:<digits>"; a numbered workspace is addressed by its id.
+workspaceSelector :: String -> String
+workspaceSelector name
+  | not (null name) && all (`elem` ['0'..'9']) name = name
+  | "special:" `isPrefixOf` name = name
+  | otherwise = "name:" ++ name
+
+focusMonitor, focusWorkspace, focusWindow, closeWindow, moveWindowToMonitor :: String -> IO ()
+focusMonitor name = dispatch ("hl.dsp.focus({ monitor = " ++ lua name ++ " })")
+focusWorkspace name = dispatch ("hl.dsp.focus({ workspace = " ++ lua (workspaceSelector name) ++ " })")
+focusWindow a = dispatch ("hl.dsp.focus({ window = " ++ lua ("address:" ++ a) ++ " })")
+closeWindow a = dispatch ("hl.dsp.window.close({ window = " ++ lua ("address:" ++ a) ++ " })")
+moveWindowToMonitor name = dispatch ("hl.dsp.window.move({ monitor = " ++ lua name ++ " })")
+
+moveWindowSilent :: String -> String -> IO ()
+moveWindowSilent workspaceName a = dispatch
+  ("hl.dsp.window.move({ workspace = " ++ lua (workspaceSelector workspaceName) ++ ", follow = false, window = " ++ lua ("address:" ++ a) ++ " })")
+
+moveWorkspaceToMonitor :: String -> String -> IO ()
+moveWorkspaceToMonitor workspaceName monitor = dispatch
+  ("hl.dsp.workspace.move({ workspace = " ++ lua (workspaceSelector workspaceName) ++ ", monitor = " ++ lua monitor ++ " })")
+
+moveCursor :: Int -> Int -> IO ()
+moveCursor x y = dispatch ("hl.dsp.cursor.move({ x = " ++ show x ++ ", y = " ++ show y ++ " })")
+
+setFullscreen :: Int -> IO ()
+setFullscreen mode = dispatch ("hl.dsp.window.fullscreen_state({ internal = " ++ show mode ++ ", client = " ++ show mode ++ " })")
 
 query :: String -> (Value -> Parser a) -> IO a
 query endpoint parser = do
@@ -92,7 +128,7 @@ streamMonitor = monitors >>= maybe (dieIO "STREAM output missing") pure . find (
 
 setMode :: Mode -> IO ()
 setMode (Mode w h f) = do
-  ctl ["keyword", "monitor", output ++ "," ++ show w ++ "x" ++ show h ++ "@" ++ show f ++ ",10000x10000,1"]
+  ctl ["eval", "hl.monitor({ output = " ++ lua output ++ ", mode = " ++ lua (show w ++ "x" ++ show h ++ "@" ++ show f) ++ ", position = \"10000x10000\", scale = 1 })"]
   -- hyprctl can acknowledge a monitor rule before the compositor applies it.
   observed <- newIORef "no mode reported"
   let waitForMode = do
@@ -107,17 +143,17 @@ setMode (Mode w h f) = do
 
 focusStream :: IO ()
 focusStream = do
-  dispatch "focusmonitor" output
-  dispatch "workspace" ("name:" ++ streamWorkspace)
+  focusMonitor output
+  focusWorkspace streamWorkspace
   m <- streamMonitor
-  dispatch "movecursor" (show (monX m + monWidth m `div` 2) ++ " " ++ show (monY m + monHeight m `div` 2))
+  moveCursor (monX m + monWidth m `div` 2) (monY m + monHeight m `div` 2)
 
 ensureOutput :: Maybe Snapshot -> IO ()
 ensureOutput session = do
   ms <- monitors
   fallback <- firstPhysical ms
   let previous = fromMaybe fallback (find monFocus ms)
-  ctl ["keyword", "workspace", "name:streaming,monitor:STREAM,default:true,persistent:true"]
+  ctl ["eval", "hl.workspace_rule({ workspace = \"name:streaming\", monitor = \"STREAM\", default = true, persistent = true })"]
   case find ((== output) . monName) ms of
     Nothing | isJust session -> dieIO "Active session lost its output; refusing to recreate/reset it"
     Nothing -> ctl ["output", "create", "headless", output] >> setMode idleMode
@@ -125,7 +161,7 @@ ensureOutput session = do
   m <- streamMonitor
   when (monWorkspace m /= streamWorkspace) $ do
     focusStream
-    dispatch "focusmonitor" (monName previous)
+    focusMonitor (monName previous)
 
 persist :: Runtime -> IO ()
 persist rt = do
@@ -168,21 +204,21 @@ prepare variable requested steam = do
 place :: Window -> IO ()
 place w = do
   when (workspace w /= streamWorkspace) $
-    dispatch "movetoworkspacesilent" ("name:streaming,address:" ++ address w)
+    moveWindowSilent streamWorkspace (address w)
   when (fullscreen w /= 2) $ do
-    dispatch "focuswindow" ("address:" ++ address w)
-    dispatch "fullscreenstate" "2 2"
+    focusWindow (address w)
+    setFullscreen 2
 
 restoreFocus :: Snapshot -> IO ()
 restoreFocus s = do
   ms <- monitors
   fallback <- firstPhysical ms
   let target = fromMaybe fallback (find ((== returnMonitor s) . monName) (physical ms))
-  dispatch "focusmonitor" (monName target)
+  focusMonitor (monName target)
   when (monName target == returnMonitor s) $ do
-    dispatch "workspace" ("name:" ++ returnWorkspace s)
+    focusWorkspace (returnWorkspace s)
     let (x,y) = returnCursor s
-    dispatch "movecursor" (show x ++ " " ++ show y)
+    moveCursor x y
 
 -- Steam must not be a child in the controller/Sunshine service cgroup: a
 -- controller restart must never kill a running game or Steam.
@@ -202,7 +238,7 @@ stopSession variable = do
                    && not (any (sameWindow w) (ownedGames s))) current
     unless (null unknown) $ dieIO "Unowned game on STREAM; close it manually before retrying stop"
     forM_ (ownedGames s) $ \owned ->
-      forM_ (find (sameWindow owned) current) $ \w -> dispatch "closewindow" ("address:" ++ address w)
+      forM_ (find (sameWindow owned) current) $ \w -> closeWindow (address w)
     let waitGames 0 = dieIO "Game did not close gracefully; output preserved. Save/close it and retry stop."
         waitGames n = do
           remaining <- windows
@@ -219,9 +255,9 @@ stopSession variable = do
       let original = find (sameWindow w) (originalWindows s)
           destination = maybe (returnWorkspace s) workspace original
           full = maybe 0 fullscreen original
-      dispatch "movetoworkspacesilent" ("name:" ++ destination ++ ",address:" ++ address w)
-      dispatch "focuswindow" ("address:" ++ address w)
-      dispatch "fullscreenstate" (show full ++ " " ++ show full)
+      moveWindowSilent destination (address w)
+      focusWindow (address w)
+      setFullscreen full
     restoreFocus s
     setMode idleMode
     store variable $ \rt -> putSnapshot rt Nothing
@@ -233,14 +269,14 @@ observe variable opened = do
   ws <- workspaces
   -- No other workspace may remain bound to the virtual monitor.
   forM_ ws $ \(_,name,monitor) -> when (monitor == output && name /= streamWorkspace) $
-    dispatch "moveworkspacetomonitor" ("name:" ++ name ++ " " ++ monName fallback)
+    moveWorkspaceToMonitor name (monName fallback)
   stream <- streamMonitor
   when (monWorkspace stream /= streamWorkspace) $ do
     point <- cursor
-    dispatch "focusmonitor" output
-    dispatch "workspace" "name:streaming"
-    dispatch "focusmonitor" (monName (fromMaybe fallback (find monFocus ms)))
-    dispatch "movecursor" (show (fst point) ++ " " ++ show (snd point))
+    focusMonitor output
+    focusWorkspace streamWorkspace
+    focusMonitor (monName (fromMaybe fallback (find monFocus ms)))
+    moveCursor (fst point) (snd point)
   active <- query "activeworkspace" (withObject "workspace" (.: "name"))
   store variable $ \rt -> pure $ if active /= streamWorkspace && not ("special" `isPrefixOf` active)
     then rt { history = take 32 (active : filter (/= active) (history rt)) } else rt
@@ -262,7 +298,7 @@ navigate _ "window-previous" = do
     (,,) <$> o .: "address" <*> (o .: "workspace" >>= (.: "name")) <*> (o .:? "focusHistoryID" .!= (-1 :: Int)))
   active <- query "activewindow" (withObject "window" $ \o -> o .:? "address" .!= "")
   case sortOn (\(_,_,i) -> i) (filter (\(a,w,i) -> a /= active && w /= streamWorkspace && i >= 0) clients) of
-    (a,_,_):_ -> dispatch "focuswindow" ("address:" ++ a)
+    (a,_,_):_ -> focusWindow a
     [] -> pure ()
 navigate variable action = do
   ms <- monitors
@@ -274,9 +310,9 @@ navigate variable action = do
         _ -> fallback
   if action `elem` ["monitor", "window", "workspace-monitor"]
     then case action of
-      "monitor" -> dispatch "focusmonitor" (monName next)
-      "window" -> when (monName focused /= output) $ dispatch "movewindow" ("mon:" ++ monName next)
-      _ -> when (monName focused /= output) $ dispatch "moveworkspacetomonitor" ("name:" ++ monWorkspace focused ++ " " ++ monName next)
+      "monitor" -> focusMonitor (monName next)
+      "window" -> when (monName focused /= output) $ moveWindowToMonitor (monName next)
+      _ -> when (monName focused /= output) $ moveWorkspaceToMonitor (monWorkspace focused) (monName next)
     else do
       ws <- filter (\(_,name,m) -> m /= output && name /= streamWorkspace && not ("special" `isPrefixOf` name)) <$> workspaces
       past <- history <$> readMVar variable
@@ -288,7 +324,7 @@ navigate variable action = do
             _ -> Nothing
           target = if action == "previous" then find (\n -> n /= current && n `elem` available) past else cycleTarget
       unless (action `elem` ["previous", "cycle"]) $ dieIO "Unknown navigation action"
-      forM_ target $ \name -> dispatch "workspace" ("name:" ++ name)
+      forM_ target focusWorkspace
 
 handleRequest :: MVar Runtime -> Request -> IO String
 handleRequest rt command = do

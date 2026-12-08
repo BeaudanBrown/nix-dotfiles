@@ -75,7 +75,8 @@ let
     }
     // lib.optionalAttrs steam { detached = [ "${command} launch" ]; };
   fixedMode = config.custom.sunshine.fixedStream;
-  fixedMonitorRule = "STREAM,1920x1080@60,10000x10000,1";
+  # Lua monitor rule; hyprctl eval applies it at runtime (hyprctl keyword is gone).
+  fixedMonitorRule = ''hl.monitor({ output = "STREAM", mode = "1920x1080@60", position = "10000x10000", scale = 1 })'';
   steamBigPicture = pkgs.writeShellApplication {
     name = "sunshine-steam-big-picture";
     runtimeInputs = [
@@ -115,7 +116,7 @@ let
 
       # Set the mode before creation; resizing an existing headless output
       # is unreliable on Grill. Do not remove an output that may hold windows.
-      apply keyword monitor '${fixedMonitorRule}'
+      apply eval '${fixedMonitorRule}'
       if ! jq -e 'any(.[]; .name == "STREAM")' >/dev/null <<< "$monitors"; then
         apply output create headless STREAM
       fi
