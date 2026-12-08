@@ -1405,17 +1405,17 @@
         "pi-r": "pi-r"
       },
       "locked": {
-        "lastModified": 1796695862,
-        "narHash": "sha256-8aP4ffx2eavVmRwqFr8l16E3+H/sD7CayCKyTUAUkpQ=",
+        "lastModified": 1796714391,
+        "narHash": "sha256-uTTxGwGWK0cuM/F8tNuPLIM8ecoekPIh1jSlYQtoRN4=",
         "owner": "BeaudanBrown",
         "repo": "pi-harness",
-        "rev": "36db722477809c82d228a50910ebff7d7d666af2",
+        "rev": "71b029db6e4bbccfc8f69d5e5ef518db7fefc1dc",
         "type": "github"
       },
       "original": {
         "owner": "BeaudanBrown",
         "repo": "pi-harness",
-        "rev": "36db722477809c82d228a50910ebff7d7d666af2",
+        "rev": "71b029db6e4bbccfc8f69d5e5ef518db7fefc1dc",
         "type": "github"
       }
     },

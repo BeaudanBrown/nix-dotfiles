@@ -216,7 +216,7 @@
 
     pi-harness = {
       # Unpatched Pi 1.5.2; operator !open targets only an existing room's saved session.
-      url = "github:BeaudanBrown/pi-harness/36db722477809c82d228a50910ebff7d7d666af2";
+      url = "github:BeaudanBrown/pi-harness/71b029db6e4bbccfc8f69d5e5ef518db7fefc1dc";
       # Keep the harness's tested Pi pin independent of the host tools bundle.
     };
 
