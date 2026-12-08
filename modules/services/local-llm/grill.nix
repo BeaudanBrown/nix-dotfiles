@@ -64,33 +64,36 @@ let
       }
     '';
   };
-  modelsPreset = lib.mapAttrs (
-    modelId: model:
-    model.llamaSettings
-    // {
-      alias = modelId;
-      ctx-size = model.contextWindow;
-      model = modelPath model;
-    }
-  ) cfg.models;
+  # Router preset: each section name is the model id that clients request.
+  # The router owns the alias, so it is not set here.
+  modelsPreset =
+    cfg.models
+    |> lib.mapAttrs (
+      _modelId: model:
+      model.llamaSettings
+      // {
+        ctx-size = model.contextWindow;
+        model = modelPath model;
+      }
+    )
+    |> lib.generators.toINI { }
+    |> pkgs.writeText "llama-models-preset.ini";
   systemctl = "/run/current-system/sw/bin/systemctl";
 in
 {
   services.llama-cpp = {
     enable = true;
     package = llamaPackage;
-    host = config.hostSpecs.${cfg.serverHost}.tailIP;
-    port = cfg.port;
-    inherit modelsPreset;
-    extraFlags = [
-      "--api-key-file"
-      "/run/credentials/llama-cpp.service/local-llm-api-key"
-      "--models-max"
-      "1"
-      "--no-ui"
-      "--sleep-idle-seconds"
-      (toString cfg.idleSleepSeconds)
-    ];
+    settings = {
+      host = config.hostSpecs.${cfg.serverHost}.tailIP;
+      port = cfg.port;
+      models-preset = toString modelsPreset;
+      # Delivered at runtime through systemd LoadCredential, never a store path.
+      api-key-file = "/run/credentials/llama-cpp.service/local-llm-api-key";
+      models-max = 1;
+      no-ui = true;
+      sleep-idle-seconds = cfg.idleSleepSeconds;
+    };
   };
 
   users.groups.${modelGroup} = { };
