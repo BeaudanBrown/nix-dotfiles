@@ -45,7 +45,6 @@ in
 
   boot = {
     initrd = {
-      systemd.enable = true;
       availableKernelModules = [
         "ahci"
         "nvme"

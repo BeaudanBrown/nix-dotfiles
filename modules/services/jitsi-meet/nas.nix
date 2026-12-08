@@ -15,7 +15,7 @@ let
 in
 {
   nixpkgs.config.permittedInsecurePackages = [
-    "jitsi-meet-1.0.8792"
+    "jitsi-meet-1.0.9365"
   ];
   hostedServices = [
     {

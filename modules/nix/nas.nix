@@ -11,7 +11,7 @@
 
   nixpkgs.config.permittedInsecurePackages = lib.mkForce [
     # Jitsi Meet currently depends on deprecated libolm.
-    "jitsi-meet-1.0.8792"
+    "jitsi-meet-1.0.9365"
 
     # Required by mautrix bridge packages while upstream Matrix clients/bridges
     # continue migrating away from deprecated libolm.
