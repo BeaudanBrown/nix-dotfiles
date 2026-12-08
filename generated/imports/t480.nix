@@ -6,6 +6,7 @@
   ../../modules/cli/starship/t480.nix
   ../../modules/desktop/hyprland/keybinds/t480.nix
   ../../modules/desktop/hyprland/t480.nix
+  ../../modules/hardware/throttled/t480.nix
   ../../modules/services/deskflow/t480.nix
   ../../modules/services/lan-mouse/t480.nix
   ../../modules/services/tailscale-proxy/t480.nix
