@@ -159,6 +159,7 @@ in
     nixvim = {
       enable = true;
       defaultEditor = true;
+      nixpkgs.source = inputs.nixpkgs;
       colorschemes.kanagawa = {
         enable = true;
         settings.theme = "dragon";

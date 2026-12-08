@@ -43,7 +43,7 @@ let
         home = lib.mkOption {
           type = lib.types.str;
           description = "Home directory for the user";
-          default = if pkgs.stdenv.isLinux then "/home/${config.username}" else "/Users/${config.username}";
+          default = if pkgs.stdenv.hostPlatform.isLinux then "/home/${config.username}" else "/Users/${config.username}";
         };
       };
     }
