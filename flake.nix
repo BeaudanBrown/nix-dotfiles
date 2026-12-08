@@ -103,7 +103,7 @@
     # Local committed pin until explicitly authorized publication; no mutable path.
     # See specs/agent-sandbox-trial.md before consuming on another machine.
     agent-sandbox.url = "git+file:///home/beau/documents/projects/agent-sandbox-hs?rev=589dc772e3d3119709e1d93f1464bc066f1b0f65";
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
     nixpkgsUnstable.url = "github:NixOS/nixpkgs/nixos-unstable";
 
     # Keep the OnePlus kernel pinned to the known-good build while allowing
@@ -111,17 +111,17 @@
     nixpkgs-oneplus-kernel.url = "github:NixOS/nixpkgs/2343bbb58f99267223bc2aac4fc9ea301a155a16";
 
     home-manager = {
-      url = "github:nix-community/home-manager/release-26.05";
+      url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
     nixvim = {
-      url = "github:nix-community/nixvim/nixos-26.05";
+      url = "github:nix-community/nixvim/nixos-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
     stylix = {
-      url = "github:danth/stylix/release-26.05";
+      url = "github:danth/stylix/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
