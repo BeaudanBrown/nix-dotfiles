@@ -30,6 +30,22 @@ in
     }
   ];
 
+  # nixpkgs marks pysaml2 7.5.4 broken against xmlschema >= 4.2 (26.11 ships
+  # 4.3.1; IdentityPython/pysaml2#947): its schema validator tests fail with
+  # "block access to out of sandbox file". This host sets allowBroken, so the
+  # build proceeds and fails in the test phase, taking down everything that
+  # depends on it, including matrix-synapse. SAML is not configured for
+  # Synapse, so skip pysaml2's tests.
+  nixpkgs.overlays = [
+    (_final: prev: {
+      pythonPackagesExtensions = prev.pythonPackagesExtensions ++ [
+        (_pyFinal: pyPrev: {
+          pysaml2 = pyPrev.pysaml2.overridePythonAttrs { doCheck = false; };
+        })
+      ];
+    })
+  ];
+
   services.matrix-synapse = {
     enable = true;
     extraConfigFiles = [ config.sops.secrets."matrix/synapse-extra-config".path ];
