@@ -18,8 +18,6 @@ in
     }
   ];
 
-  nixpkgs.config.allowBroken = true;
-
   # nixpkgs.overlays = [
   #   (final: prev: {
   #     docling = prev.docling.overrideAttrs (oldAttrs: rec {
