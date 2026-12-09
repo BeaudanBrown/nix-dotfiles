@@ -177,6 +177,13 @@
       inputs.nixpkgs.follows = "nixpkgsUnstable";
     };
 
+    # Strata MoE inference engine (Grill's Qwen4 model, served behind
+    # llama-swap). Pinned to a release tag; see specs/strata-grill.md.
+    strata = {
+      url = "github:Niko1221/Strata/v0.2.29";
+      flake = false;
+    };
+
     authentik-nix = {
       url = "github:nix-community/authentik-nix";
       inputs.nixpkgs.follows = "nixpkgs";

@@ -1575,6 +1575,7 @@
         "sdm845-linux-oneplus-kernel": "sdm845-linux-oneplus-kernel",
         "sops-nix": "sops-nix",
         "sopsSecrets": "sopsSecrets",
+        "strata": "strata",
         "stylix": "stylix",
         "systems": "systems_12"
       }
@@ -1704,6 +1705,23 @@
         "shallow": true,
         "type": "git",
         "url": "ssh://git@github.com/BeaudanBrown/sops-secrets.git"
+      }
+    },
+    "strata": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796691987,
+        "narHash": "sha256-R6x4TS2vj+8aZYD5hf2Jh5QJ5G9BGKelgNyRwxhM6f0=",
+        "owner": "Niko1221",
+        "repo": "Strata",
+        "rev": "3f72fa282604d2405e00a73c928c5076bc0c0df0",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Niko1221",
+        "ref": "v0.2.29",
+        "repo": "Strata",
+        "type": "github"
       }
     },
     "stylix": {

@@ -6,35 +6,52 @@
 }:
 let
   cfg = config.custom.localLlm;
+  llamaCppModels = lib.filter (model: model.engine == "llama-cpp") (lib.attrValues cfg.models);
   modelType = lib.types.submodule {
     options = {
       displayName = lib.mkOption {
         type = lib.types.str;
         description = "Human-readable model name shown by Pi.";
       };
+      engine = lib.mkOption {
+        type = lib.types.enum [
+          "llama-cpp"
+          "strata"
+        ];
+        default = "llama-cpp";
+        description = ''
+          Inference server llama-swap starts for this model. `strata` models
+          take their files and settings from the Strata module on the server.
+        '';
+      };
       hfRepo = lib.mkOption {
-        type = lib.types.str;
-        description = "Hugging Face repository containing the GGUF.";
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        description = "Hugging Face repository containing the GGUF (llama-cpp models).";
       };
       hfFile = lib.mkOption {
-        type = lib.types.str;
-        description = "GGUF filename within the Hugging Face repository.";
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        description = "GGUF filename within the Hugging Face repository (llama-cpp models).";
       };
       hfRevision = lib.mkOption {
-        type = lib.types.strMatching "[0-9a-f]{40}";
-        description = "Immutable Hugging Face repository commit containing the GGUF.";
+        type = lib.types.nullOr (lib.types.strMatching "[0-9a-f]{40}");
+        default = null;
+        description = "Immutable Hugging Face repository commit containing the GGUF (llama-cpp models).";
       };
       sha256 = lib.mkOption {
-        type = lib.types.strMatching "[0-9a-f]{64}";
-        description = "Expected Hugging Face LFS SHA-256 for the GGUF bytes.";
+        type = lib.types.nullOr (lib.types.strMatching "[0-9a-f]{64}");
+        default = null;
+        description = "Expected Hugging Face LFS SHA-256 for the GGUF bytes (llama-cpp models).";
       };
       size = lib.mkOption {
-        type = lib.types.ints.positive;
-        description = "Expected GGUF byte size from Hugging Face LFS metadata.";
+        type = lib.types.nullOr lib.types.ints.positive;
+        default = null;
+        description = "Expected GGUF byte size from Hugging Face LFS metadata (llama-cpp models).";
       };
       contextWindow = lib.mkOption {
         type = lib.types.ints.positive;
-        description = "Context window advertised to Pi and configured in llama.cpp.";
+        description = "Context window advertised to Pi and configured in the inference server.";
       };
       maxTokens = lib.mkOption {
         type = lib.types.ints.positive;
@@ -44,6 +61,18 @@ let
         type = lib.types.bool;
         default = false;
         description = "Whether Pi should expose thinking controls for the model.";
+      };
+      thinkingLevelMap = lib.mkOption {
+        type = lib.types.attrsOf lib.types.str;
+        default = {
+          minimal = "low";
+          low = "low";
+          medium = "medium";
+          high = "xhigh";
+          xhigh = "xhigh";
+          max = "xhigh";
+        };
+        description = "Pi thinking level -> the model's `reasoning_effort` word.";
       };
       input = lib.mkOption {
         type = lib.types.listOf (
@@ -58,7 +87,11 @@ let
       llamaSettings = lib.mkOption {
         type = lib.types.attrsOf lib.types.anything;
         default = { };
-        description = "Additional llama.cpp router preset settings for this model.";
+        description = ''
+          Additional llama-server command-line settings for this model. On/off
+          switches (`--jinja`) take `true`; options with a value take a string
+          or number (`flash-attn = "on"`).
+        '';
       };
     };
   };
@@ -95,12 +128,12 @@ in
     port = lib.mkOption {
       type = lib.types.port;
       default = 18080;
-      description = "Tailnet llama.cpp API port.";
+      description = "Tailnet llama-swap API port.";
     };
     idleSleepSeconds = lib.mkOption {
       type = lib.types.ints.positive;
       default = 900;
-      description = "Seconds of inactivity before llama.cpp unloads model state.";
+      description = "Seconds without requests before llama-swap stops a model's server and frees the GPU.";
     };
     startupTimeoutSeconds = lib.mkOption {
       type = lib.types.ints.positive;
@@ -114,7 +147,7 @@ in
     };
     models = lib.mkOption {
       type = lib.types.attrsOf modelType;
-      description = "Models served by the Grill llama.cpp router and exposed through Pi.";
+      description = "Models served by Grill's llama-swap and exposed through Pi and T3.";
       default = {
         "qwen3.8-27b" = {
           displayName = "Qwen3.8 27B on Grill";
@@ -131,12 +164,29 @@ in
             cache-type-k = "q8_0";
             cache-type-v = "q8_0";
             flash-attn = "on";
-            jinja = "on";
+            jinja = true;
             n-gpu-layers = "all";
             no-mmproj = true;
             parallel = 1;
             reasoning-format = "deepseek";
-            reasoning-preserve = "on";
+            reasoning-preserve = true;
+          };
+        };
+        "qwen4-35b-a3b" = {
+          displayName = "Qwen4 35B-A3B on Grill (Strata)";
+          engine = "strata";
+          contextWindow = 131072;
+          maxTokens = 32768;
+          reasoning = true;
+          input = [ "text" ];
+          # Qwen4 takes off | low | high | xhigh.
+          thinkingLevelMap = {
+            minimal = "low";
+            low = "low";
+            medium = "high";
+            high = "high";
+            xhigh = "xhigh";
+            max = "xhigh";
           };
         };
       };
@@ -149,7 +199,7 @@ in
     healthUrl = lib.mkOption {
       type = lib.types.str;
       readOnly = true;
-      description = "Tailnet llama.cpp health endpoint.";
+      description = "Tailnet llama-swap health endpoint.";
     };
   };
 
@@ -160,15 +210,28 @@ in
         message = "custom.localLlm.defaultModel must name an entry in custom.localLlm.models";
       }
       {
-        assertion = lib.all (model: builtins.match "[A-Za-z0-9._-]+" model.hfFile != null) (
-          lib.attrValues cfg.models
-        );
+        assertion = lib.all (
+          model:
+          lib.all (field: model.${field} != null) [
+            "hfRepo"
+            "hfFile"
+            "hfRevision"
+            "sha256"
+            "size"
+          ]
+        ) llamaCppModels;
+        message = "custom.localLlm.models: llama-cpp models need hfRepo, hfFile, hfRevision, sha256 and size";
+      }
+      {
+        assertion = lib.all (
+          model: model.hfFile == null || builtins.match "[A-Za-z0-9._-]+" model.hfFile != null
+        ) llamaCppModels;
         message = "custom.localLlm.models.*.hfFile must be one portable GGUF basename";
       }
       {
-        assertion = lib.all (model: builtins.match "[A-Za-z0-9._-]+/[A-Za-z0-9._-]+" model.hfRepo != null) (
-          lib.attrValues cfg.models
-        );
+        assertion = lib.all (
+          model: model.hfRepo == null || builtins.match "[A-Za-z0-9._-]+/[A-Za-z0-9._-]+" model.hfRepo != null
+        ) llamaCppModels;
         message = "custom.localLlm.models.*.hfRepo must be one portable owner/repository pair";
       }
       {
