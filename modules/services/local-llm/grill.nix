@@ -154,6 +154,11 @@ let
         "${strataModelDirectory}/expert-profile-40x256.bin"
         "--expert-cache"
         "auto"
+        # Pinned RAM copy of the experts the GPU cache does not hold (the mmap
+        # path; the largest single decode gain on an RX 6900 XT). The engine
+        # clamps this to available RAM less 4 GiB at start.
+        "--resident-budget-gib"
+        (toString strataCfg.residentBudgetGiB)
         "--prefill"
         (toString strataCfg.prefill)
         "--vram-reserve-mib"
@@ -294,6 +299,21 @@ in
       type = lib.types.ints.positive;
       default = 1536;
       description = "VRAM Strata leaves free: the card also drives the desktop.";
+    };
+    residentBudgetGiB = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = 47;
+      description = ''
+        `--resident-budget-gib`: the GiB of experts kept in a pinned RAM copy
+        (the experts the GPU expert cache does not hold; the remainder is read
+        from the GGUF shards through the file cache). This is the mmap path --
+        the community RX 6900 XT benchmark shows moving experts into a pinned
+        RAM arena is the largest single decode gain (~73 -> ~104 tok/s). 47 is
+        Strata's rule (RAM less 17 GB on 64 GB) and is also the clamp ceiling:
+        the engine lowers a budget that does not fit the RAM free at start
+        (available less 4 GiB headroom), which with the PLE table locked in
+        RAM (~10.7 GiB) leaves ~47 GiB.
+      '';
     };
     loadTimeoutSeconds = lib.mkOption {
       type = lib.types.ints.positive;
@@ -439,8 +459,10 @@ in
         # Strata pins its expert arena and streamed KV pages.
         LimitMEMLOCK = "infinity";
         # Strata docs: cap with MemoryMax, never MemoryHigh (which counts the
-        # page cache the experts are read from).
-        MemoryMax = "58G";
+        # page cache the experts are read from). The cap is a backstop only:
+        # it must stay above the resident budget plus the KV, and a cgroup
+        # kill is an OOM kill, not the engine's own budget check.
+        MemoryMax = "56G";
         PrivateTmp = true;
         ProtectSystem = "strict";
         ProtectHome = true;

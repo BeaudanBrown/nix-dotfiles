@@ -140,6 +140,7 @@ modules/services/strata/
     "--ple-gguf", "<models>/qwen4-35b-a3b/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf",
     "--expert-profile", "<models>/qwen4-35b-a3b/expert-profile-40x256.bin",
     "--expert-cache", "auto",
+    "--resident-budget-gib", "44",
     "--prefill", "8192",
     "--max-context", "131072",
     "--kv", "fp16",
@@ -155,6 +156,16 @@ modules/services/strata/
 
 Notes on these settings:
 
+- **`--resident-budget-gib` is mandatory.** With `--expert-cache auto` and no
+  budget the engine loads *every* expert into a resident, pinned arena (about
+  50 GiB for this quant). On a 64 GB desktop that ends in `SIGABRT` under
+  memory pressure (seen 2026-12-09: 39.6 GiB resident, ~20 GiB free). Strata's
+  own setup never does this: `docs/UNSLOTH_Q4.md` gives every Unsloth UD quant
+  a budget of RAM less 17 GB (47 on 64 GB), the rest read from the shards via
+  the file cache. Grill starts at 44 (a desktop runs the Hyprland session and
+  T3). The engine lowers a budget to available-RAM − 4.25 GiB at start. A
+  bigger budget was faster in Strata's measurements (24/32/40/47), so raise it
+  once idle RAM is measured.
 - **`--kv fp16`:** beats int8 on prefill on gfx1030 (#8438). A 128k context
   is about 2.5 GiB.
 - **`--prefill 8192`:** this is the knee; 1024 is 30% slower.
@@ -230,3 +241,23 @@ Add a second model to the provider in
   the Nix-driven preparation.
 - Should the 2080 Ti later run a second, CUDA Strata engine? Strata can't mix
   vendors in one model, so it would be a separate server.
+
+## Findings from field reports (do not re-litigate)
+
+- **KV format: keep `fp16`, not `int8`.** Strata #8438 (RX 6800 XT, gfx1030,
+  UD-Q4_K_XL, 264K context) measured `--kv fp16` as **+6.7% prefill at 4.6K and
+  +10.4% at 18.3K over `--kv int8`, decode unchanged**. The community RX 6900 XT
+  benchmark used int8 for RAM savings, but #8438 shows fp16 KV at 256K is only
+  ~5 GiB of pinned RAM and a ~60 GiB box affords it. int8 is a prefill penalty on
+  this card, not a win. The real RAM lever at 256K with the PLE table locked is
+  the expert budget, not the KV format.
+- **rocBLAS tuning table: do not ship it.** #8438 §3 shows the gfx1030 table
+  Strata ships has a `-dirty` commit suffix the engine's runtime never matches,
+  so it can never load; and a valid locally-generated table moved prefill by
+  ±0.7% (inside run-to-run noise). On gfx1030 the table is dead weight, valid or
+  not. hipBLASLt is unavailable on this architecture (no Tensile library ships).
+- **`--prefill 8192` is the knee** on gfx1030 (#8438 §2): 1024 is −30%, 16384
+  adds nothing. We already use 8192.
+- **`STRATA_ROUTE_WIN=1` helps on RDNA2** (+3.4% decode, #8438 §6). We already set it.
+- **256K context is the trained-context ceiling** for this model (the engine
+  warns past 262144 without rope scaling); no YaRN/rope flags are needed at 256K.

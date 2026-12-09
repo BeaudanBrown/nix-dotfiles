@@ -175,7 +175,7 @@ in
         "qwen4-35b-a3b" = {
           displayName = "Qwen4 35B-A3B on Grill (Strata)";
           engine = "strata";
-          contextWindow = 131072;
+          contextWindow = 262144;
           maxTokens = 32768;
           reasoning = true;
           input = [ "text" ];
