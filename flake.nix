@@ -185,10 +185,10 @@
     };
 
     authentik-nix = {
-      # Step 1 of the authentik upgrade: 2026.2.2 -> 2026.5.6 (the last 2026.5
-      # release). authentik must be upgraded one major version at a time; unpin
-      # this to move on to 2026.8.x once nas has migrated.
-      url = "github:nix-community/authentik-nix/30c37930450d7a5fefa8ffec613f037fc75c3071";
+      # Step 2 of the authentik upgrade: 2026.5.6 -> 2026.8.7. authentik must be
+      # upgraded one major version at a time, so keep this pinned to a version
+      # tag and advance it deliberately through each major release.
+      url = "github:nix-community/authentik-nix/version/2026.8.7";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
