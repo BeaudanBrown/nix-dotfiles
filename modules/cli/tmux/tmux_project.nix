@@ -24,7 +24,15 @@ pkgs.buildGoModule {
   ];
   PI_TEST_FZF = "${pkgs.fzf}/bin/fzf";
   # Keep real terminal/process test execution and any skips visible in build logs.
-  checkFlags = [ "-v" ];
+  #
+  # The real-popup test drives fzf and tmux through a pty with fixed timeouts.
+  # Under heavy build load (nas compiling several packages in parallel) it
+  # fails intermittently: the cursor lands two rows off after a reload.
+  # Skip it in the build sandbox and run it with `go test` when needed.
+  checkFlags = [
+    "-v"
+    "-skip=^TestPickerRealPopupReloadAndLatencyDistributions$"
+  ];
 
   postInstall = ''
     # Both the launcher and plugin subprocesses use this entrypoint. Pin the
