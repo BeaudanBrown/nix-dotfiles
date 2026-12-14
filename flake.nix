@@ -177,6 +177,13 @@
       inputs.nixpkgs.follows = "nixpkgsUnstable";
     };
 
+    # Strata MoE inference engine (Grill's Qwen4 model, served behind
+    # llama-swap). Pinned to a release tag; see specs/strata-grill.md.
+    strata = {
+      url = "github:Niko1221/Strata/v0.2.29";
+      flake = false;
+    };
+
     authentik-nix = {
       # Step 1 of the authentik upgrade: 2026.2.2 -> 2026.5.6 (the last 2026.5
       # release). authentik must be upgraded one major version at a time; unpin

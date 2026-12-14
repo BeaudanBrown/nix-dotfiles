@@ -1,5 +1,6 @@
-# Pi provider entry for the Grill llama.cpp server. Shared by the primary
-# user's Pi and the T3 agent service; only the API key reference differs.
+# Pi provider entry for Grill's llama-swap endpoint (llama.cpp and Strata
+# models). Shared by the primary user's Pi and the T3 agent service; only the
+# API key reference differs.
 {
   lib,
   localLlm,
@@ -27,14 +28,7 @@ let
         };
       }
       // lib.optionalAttrs model.reasoning {
-        thinkingLevelMap = {
-          minimal = "low";
-          low = "low";
-          medium = "medium";
-          high = "xhigh";
-          xhigh = "xhigh";
-          max = "xhigh";
-        };
+        inherit (model) thinkingLevelMap;
       }
     );
 in
