@@ -9,6 +9,7 @@
   ../../modules/desktop/addons/waybar/grill.nix
   ../../modules/desktop/hyprland/grill.nix
   ../../modules/desktop/hyprland/keybinds/grill.nix
+  ../../modules/hosted-services/crawl4ai/grill.nix
   ../../modules/hosted-services/dump/grill.nix
   ../../modules/hosted-services/vikunja/grill.nix
   ../../modules/scripts/kindle-send/grill.nix

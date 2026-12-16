@@ -113,9 +113,48 @@ with jiti and supplies `@earendil-works/*` and `typebox`). Upgrade by bumping
   `claude-code/claude-haiku-5-5`; `fetch_content` answer mode uses the same
   model. With `summaryModel` set there is no fallback model: if Haiku is not in
   Pi's model store the plugin returns a deterministic summary and the reason.
-- `fetch_content` fetches pages directly from grill; hosted fetchers (Jina etc.)
-  stay off (`fetchRouting.allowRemoteHostedProviders` unset), so some sites
-  return 403. GitHub URLs are cloned to a temporary directory.
+- `fetch_content` fetches pages directly from grill first. When plain HTTP and
+  Readability return nothing (JavaScript-rendered pages), it falls back to the
+  self-hosted Crawl4AI below. Third-party hosted fetchers (Jina etc.) stay off
+  (`fetchRouting.allowRemoteHostedProviders` unset), so sites that block bots
+  still return 403. GitHub URLs are cloned to a temporary directory.
+
+### Page rendering (`crawl4ai`)
+
+`modules/hosted-services/crawl4ai/nas.nix` runs Crawl4AI 0.9.6 on NAS in a
+rootful podman container, pinned by multi-arch digest, behind nginx at
+`https://crawl.bepis.lol` (tailnet only). The token `crawl4ai/api-token` is one
+value declared in both NAS's and grill's sops files. NAS passes it to the
+container through a sops template; grill delivers it to `t3-agent` as the
+systemd credential `crawl4ai-api-token`, and `web-search.json` carries
+`crawl4aiApiToken = "!cat <credential>"`, so it never enters the Nix store. The
+configuration is only added where grill declares the secret
+(`modules/hosted-services/crawl4ai/grill.nix`).
+
+The server fetches whatever URL an agent gives it from inside NAS's network, so
+three layers limit the damage, none of which is trusted alone:
+
+- **Exposure:** nginx forwards only `POST /md` and `GET /health`; every other
+  path returns 404, so `/crawl`, `/llm`, `/execute_js`, the monitor and the
+  playground are unreachable even with a token. Hooks, deep crawl and
+  `/execute_js` are off in the image unless their environment switches are set,
+  and the module sets none. The container port is published on `127.0.0.1` only.
+- **Network:** the container sits alone on a podman bridge (`podman-c4ai`,
+  `10.89.77.0/24`, DNS disabled; it resolves through 1.1.1.1 and 9.9.9.9). A raw
+  table chain drops everything leaving it for private, loopback, link-local,
+  tailnet (`100.64.0.0/10`) and multicast ranges, and INPUT drops new TCP and
+  all UDP from it to the host, so it reaches neither the LAN, the tailnet,
+  other containers nor NAS's own services. The rules are iptables commands and
+  an assertion requires the iptables firewall backend.
+- **Resources:** 3 GiB memory, 2 CPUs, 2048 pids, all capabilities dropped,
+  `no-new-privileges`, 1 GiB shared memory for Chromium. Chromium runs with
+  `--no-sandbox` inside the container (upstream's default).
+
+**Operator steps:** create `crawl4ai/api-token` in both `nas.yaml` and
+`grill.yaml` with the same value (`openssl rand -hex 32`). Upgrade by bumping
+the tag and digest together after reading upstream's security advisories.
+Removing `crawl4ai/api-token` from grill, or the `crawl4ai/grill.nix` import,
+returns agents to plain HTTP fetching.
 - Browser cookies and the curator browser are off (headless service).
 
 The local LLM key is the **existing** `pi/local_llm_api` secret, delivered with

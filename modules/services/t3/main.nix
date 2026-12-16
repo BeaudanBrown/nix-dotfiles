@@ -28,6 +28,7 @@ let
   unit = "t3-agent";
   runtimeDirectory = "t3-agent";
   credential = "/run/credentials/${unit}.service/local-llm-api-key";
+  crawl4aiCredential = "/run/credentials/${unit}.service/crawl4ai-api-token";
 
   runtime = pkgs.buildEnv {
     name = "t3-agent-runtime";
@@ -84,10 +85,15 @@ let
     "${piWebAccess}/index.ts"
   ];
 
+  # Self-hosted Crawl4AI on NAS (modules/hosted-services/crawl4ai) renders
+  # JavaScript pages for fetch_content. Only wired where grill declares the
+  # token secret, so hosts and test fixtures without it are unchanged.
+  hasCrawl4ai = lib.hasAttrByPath [ "sops" "secrets" "crawl4ai/api-token" ] config;
+
   # pi-web-access reads $PI_CODING_AGENT_DIR/web-search.json. Search stays on
   # the tailnet SearXNG only; summaries are opt-in per call and use Haiku.
   piWebSearch = pkgs.writeText "t3-pi-web-search.json" (
-    builtins.toJSON {
+    builtins.toJSON ({
       searxngBaseUrl = "https://search.bepis.lol";
       webSearch.allowedProviders = [ "searxng" ];
       # search.bepis.lol resolves to a tailnet (CGNAT) address, which the SSRF
@@ -105,6 +111,13 @@ let
       allowBrowserCookies = false;
       autoOpenBrowser = false;
     }
+    // lib.optionalAttrs hasCrawl4ai {
+      # Tried after plain HTTP and Readability fail, so ordinary pages never
+      # reach it. The token is read from a systemd credential at call time and
+      # never enters the Nix store. Third-party hosted fetchers stay off.
+      crawl4aiBaseUrl = "https://crawl.bepis.lol";
+      crawl4aiApiToken = "!cat ${crawl4aiCredential}";
+    })
   );
 
   piSettings = pkgs.writeText "t3-pi-settings.json" (
@@ -145,7 +158,13 @@ let
     - NFS/RPC ports are blocked.
     - Web search: `web_search` queries the private SearXNG only and returns raw
       results; pass `workflow: "auto-summary"` for a Haiku summary. Use
-      `fetch_content` to read a page; some sites refuse it (HTTP 403).
+      `fetch_content` to read a page. Pages that need JavaScript are rendered
+      by a private Crawl4AI server when that is configured; a "JavaScript-rendered"
+      error means it was unavailable or failed. A 403 means the site blocks
+      bots. When a page will not load, try in order: the project's vendored
+      spec or SDK source, a `raw.githubusercontent.com` URL, `mode: "raw"` for
+      APIs and static files, then search snippets. Say which citations you read
+      in full and which are snippets only.
     - Codemode: use the `codemode` tool to run independent reads, searches or
       commands in parallel (`Promise.allSettled`), chain dependent calls, or
       filter large output, instead of many separate tool calls. Scripts have no
@@ -497,9 +516,9 @@ in
         RuntimeDirectoryMode = "0700";
         MountAPIVFS = true;
         WorkingDirectory = home;
-        LoadCredential = lib.optional hasLocalLlm "local-llm-api-key:${
-          config.sops.secrets."pi/local_llm_api".path
-        }";
+        LoadCredential =
+          lib.optional hasLocalLlm "local-llm-api-key:${config.sops.secrets."pi/local_llm_api".path}"
+          ++ lib.optional hasCrawl4ai "crawl4ai-api-token:${config.sops.secrets."crawl4ai/api-token".path}";
         ExecStart = "${lib.getExe t3} serve --host ${cfg.listenAddress} --port ${toString cfg.port} --base-dir ${t3Home}";
         Restart = "on-failure";
         RestartSec = 5;
