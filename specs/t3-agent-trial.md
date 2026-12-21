@@ -175,7 +175,10 @@ vhost keeps the recommended proxy headers (T3 derives https URLs from
 `X-Forwarded-Proto` and requires Origin to match Host), disables access/error
 logs (pairing links carry tokens) and raises timeouts to 3600s. Unlike DSH there
 is no cookie rewriting or 401 retry page. Grill's `t3-backend-guard` admits port
-3773 only on tailscale0 from NAS's tailnet IPv4.
+3773 only on tailscale0 from NAS's tailnet IPv4, plus loopback from the
+`dsh-agent` uid: T3 hands its Pi children the tailIP as the orchestration MCP
+endpoint (`delegate_task`, `task_status`, ...), and those requests arrive on
+`lo`. Without that rule the Pi bridge times out and no T3 tools appear.
 
 Pair each device (browser, phone app, desktop app) once. On grill:
 

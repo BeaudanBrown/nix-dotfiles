@@ -35,18 +35,28 @@ in
   };
 
   # tailscale0 is otherwise trusted: admit the backend only from NAS's ingress.
+  # T3 advertises its tailIP to its own Pi children as the orchestration MCP
+  # endpoint (delegate_task etc.); those requests arrive on lo, so admit
+  # loopback only from the agent identity (T3 still requires its bearer token).
   systemd.services.t3-backend-guard = {
     before = [ "t3-agent.service" ];
-    path = [ pkgs.nftables ];
+    path = [
+      pkgs.nftables
+      pkgs.coreutils
+    ];
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
     };
     script = ''
       nft list table inet t3_backend >/dev/null 2>&1 || nft add table inet t3_backend
-      nft -f - <<'EOF'
+      uid=$(id -u dsh-agent)
+      nft -f - <<EOF
       flush table inet t3_backend
+      add chain inet t3_backend output { type filter hook output priority -10; policy accept; }
+      add rule inet t3_backend output oifname "lo" tcp dport ${port} meta skuid != $uid reject
       add chain inet t3_backend input { type filter hook input priority -10; policy accept; }
+      add rule inet t3_backend input iifname "lo" tcp dport ${port} accept
       add rule inet t3_backend input tcp dport ${port} iifname != "tailscale0" drop
       add rule inet t3_backend input meta nfproto ipv6 tcp dport ${port} drop
       add rule inet t3_backend input tcp dport ${port} ip saddr != ${nasIP} drop
