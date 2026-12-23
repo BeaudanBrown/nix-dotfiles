@@ -289,6 +289,9 @@ in
         bot.username = "facebookbot";
       };
       network.mode = "facebook";
+      # Off by default upstream. Without it, messages that only arrive in a sync
+      # (missed while disconnected or unreceivable) are never bridged.
+      backfill.enabled = true;
       database = {
         type = "postgres";
         uri = "postgresql:///mautrix-meta-facebook?host=/run/postgresql";
