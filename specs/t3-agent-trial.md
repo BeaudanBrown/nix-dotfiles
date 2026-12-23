@@ -83,18 +83,29 @@ Read-only binds over Pi's directory:
 - `settings.json`: `defaultProvider = claude-code`, model `default`,
   `defaultProjectTrust = always` (all of `/agent` is trusted, matching direnv
   and Git), analytics off, and the extensions in `piExtensions`: the
-  source-pinned `pi-claude-code` and `pi-web-access` (see below). Add future
-  Pi plugins to that list as pinned store paths, never via `pi install`.
+  source-pinned `pi-claude-code`, `pi-web-access` and `pi-bg-bash` (see below).
+  Add future Pi plugins to that list as pinned store paths, never via `pi install`.
   `defaultTools = ["+codemode"]` with `codemode.mode = on` enables Pi's
   built-in `codemode` tool beside the normal tools; it works through
   `pi-claude-code` (tested with `pi -p --tools +codemode`) and cuts the
   per-tool-round Claude Code restarts and replays.
   Pi tolerates a read-only settings file; T3 model switches don't persist to it.
 - `AGENTS.md`: environment rules (no sudo, shared `/agent`, mock SecretSpec,
-  `nix develop`, Git hosts, no GitHub API token, web search, when to use
-  codemode).
+  `nix develop`, Git hosts, no GitHub API token, web search, background jobs,
+  running missing programs through `nix shell`, when to use codemode).
 - `skills/`: the pinned agent-workshop skills, as for DSH.
 - `web-search.json`: config for `pi-web-access` (below).
+
+### Background jobs (`pi-bg-bash`)
+
+`packages/pi-bg-bash.nix` pins the published npm tarball (0.8.0, no
+dependencies). It replaces Pi's `bash` tool with the same tool plus
+`background: true`, and wakes the agent with the exit code and last output.
+Review the source before changing the version: it runs every shell command.
+
+T3 releases an idle Pi session 30 minutes after its last turn and does not know
+about extension jobs, so a longer job dies unreported (pingdotgg/t3code#24187,
+closed as not planned). `AGENTS.md` sends those to `delegate_task`.
 
 ### Web search (`pi-web-access`)
 

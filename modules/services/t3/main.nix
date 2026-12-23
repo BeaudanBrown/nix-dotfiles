@@ -30,13 +30,44 @@ let
   credential = "/run/credentials/${unit}.service/local-llm-api-key";
   crawl4aiCredential = "/run/credentials/${unit}.service/crawl4ai-api-token";
 
+  # Ordinary programs agents reached for and did not find. Anything rarer comes
+  # from `nix shell`, which piAgentsMd explains.
+  commonTools = with pkgs; [
+    acl
+    bc
+    binutils
+    curl
+    ffmpeg-headless
+    file
+    gawk
+    getent
+    gnumake
+    gnutar
+    gzip
+    hostname
+    iproute2
+    jq
+    nodejs
+    pandoc
+    perl
+    python3
+    shellcheck
+    unzip
+    which
+    xxd
+    zsh
+    zstd
+  ];
   runtime = pkgs.buildEnv {
     name = "t3-agent-runtime";
-    paths = dsh.runtimePackages ++ [
-      pi
-      claudeCode
-      pkgs.fd
-    ];
+    paths =
+      dsh.runtimePackages
+      ++ [
+        pi
+        claudeCode
+        pkgs.fd
+      ]
+      ++ commonTools;
   };
   agentFontsConf = pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; };
   etcSource = name: config.environment.etc.${name}.source;
@@ -80,9 +111,11 @@ let
   );
   # Pi extensions loaded from pinned store paths. Add future plugins here.
   piWebAccess = pkgs.callPackage ../../../packages/pi-web-access.nix { };
+  piBgBash = pkgs.callPackage ../../../packages/pi-bg-bash.nix { };
   piExtensions = [
     "${inputs.pi-claude-code}/src/index.ts"
     "${piWebAccess}/index.ts"
+    "${piBgBash}/src/index.ts"
   ];
 
   # Self-hosted Crawl4AI on NAS (modules/hosted-services/crawl4ai) renders
@@ -93,31 +126,33 @@ let
   # pi-web-access reads $PI_CODING_AGENT_DIR/web-search.json. Search stays on
   # the tailnet SearXNG only; summaries are opt-in per call and use Haiku.
   piWebSearch = pkgs.writeText "t3-pi-web-search.json" (
-    builtins.toJSON ({
-      searxngBaseUrl = "https://search.bepis.lol";
-      webSearch.allowedProviders = [ "searxng" ];
-      # search.bepis.lol resolves to a tailnet (CGNAT) address, which the SSRF
-      # guard otherwise blocks.
-      ssrf.allowRanges = [ "100.64.0.0/10" ];
-      # Raw results by default; agents pass workflow = "auto-summary" to opt in.
-      workflow = "none";
-      summaryModel = "claude-code/claude-haiku-5-5";
-      queryRewriteModel = "claude-code/claude-haiku-5-5";
-      fetch = {
-        answerProvider = "claude-code";
-        answerModel = "claude-haiku-5-5";
-      };
-      # Headless service: no browser cookies or curator UI.
-      allowBrowserCookies = false;
-      autoOpenBrowser = false;
-    }
-    // lib.optionalAttrs hasCrawl4ai {
-      # Tried after plain HTTP and Readability fail, so ordinary pages never
-      # reach it. The token is read from a systemd credential at call time and
-      # never enters the Nix store. Third-party hosted fetchers stay off.
-      crawl4aiBaseUrl = "https://crawl.bepis.lol";
-      crawl4aiApiToken = "!cat ${crawl4aiCredential}";
-    })
+    builtins.toJSON (
+      {
+        searxngBaseUrl = "https://search.bepis.lol";
+        webSearch.allowedProviders = [ "searxng" ];
+        # search.bepis.lol resolves to a tailnet (CGNAT) address, which the SSRF
+        # guard otherwise blocks.
+        ssrf.allowRanges = [ "100.64.0.0/10" ];
+        # Raw results by default; agents pass workflow = "auto-summary" to opt in.
+        workflow = "none";
+        summaryModel = "claude-code/claude-haiku-5-5";
+        queryRewriteModel = "claude-code/claude-haiku-5-5";
+        fetch = {
+          answerProvider = "claude-code";
+          answerModel = "claude-haiku-5-5";
+        };
+        # Headless service: no browser cookies or curator UI.
+        allowBrowserCookies = false;
+        autoOpenBrowser = false;
+      }
+      // lib.optionalAttrs hasCrawl4ai {
+        # Tried after plain HTTP and Readability fail, so ordinary pages never
+        # reach it. The token is read from a systemd credential at call time and
+        # never enters the Nix store. Third-party hosted fetchers stay off.
+        crawl4aiBaseUrl = "https://crawl.bepis.lol";
+        crawl4aiApiToken = "!cat ${crawl4aiCredential}";
+      }
+    )
   );
 
   piSettings = pkgs.writeText "t3-pi-settings.json" (
@@ -156,6 +191,31 @@ let
     - Git over SSH works for github.com and git.bepis.lol only (pinned host keys).
       There is no GitHub API token.
     - NFS/RPC ports are blocked.
+    - `/tmp` is wiped whenever the T3 service restarts, including on rebuilds.
+      Keep reports, logs and scripts you may need later in `/var/lib/dsh-agent`
+      or the project.
+    - Long commands: run anything that may take over a minute with bash
+      `background: true`, then carry on with independent work or end your turn.
+      You are woken with the exit code and last output; never poll with `sleep`.
+      `bash_output` shows a job's output so far; `bash_tasks` lists jobs and
+      `bash_kill` stops one (both callable from codemode). Do not edit files a
+      running check reads. T3 closes a session 30 minutes after its last turn and
+      kills its jobs without telling you, so for anything likely to take longer
+      use `delegate_task` and have the child run the command and report the exit
+      code and log path. A T3 restart also kills jobs.
+    - Missing a program? Do not work around it: run it through Nix. Nothing is
+      installed permanently.
+      - Run with packages:
+        `nix shell nixpkgs#ripgrep nixpkgs#tree -c bash -c '<command>'`
+      - Find the package that provides a program:
+        `nix run github:nix-community/nix-index-database -- --minimal --at-root --whole-name /bin/<program>`
+      - Search packages by name or description: `nix search nixpkgs <regex>`
+      - Python with libraries:
+        `nix shell --impure --expr 'with import (builtins.getFlake "nixpkgs") {}; python3.withPackages (p: [ p.openpyxl ])' -c python3 script.py`
+      - Use the project's own toolchain first (`nix develop -c`, or its wrapper
+        such as `bin/in-env`). `nixpkgs#` is the latest unstable, so do not use it
+        for project builds or checks. If a project needs a program regularly,
+        suggest adding it to its flake.
     - Web search: `web_search` queries the private SearXNG only and returns raw
       results; pass `workflow: "auto-summary"` for a Haiku summary. Use
       `fetch_content` to read a page. Pages that need JavaScript are rendered
@@ -169,8 +229,8 @@ let
       commands in parallel (`Promise.allSettled`), chain dependent calls, or
       filter large output, instead of many separate tool calls. Scripts have no
       default deadline; put `// @options: {"timeout_ms": 120000}` on the first
-      line when a call could hang. Use plain tool calls for single edits and for
-      commands that run for minutes.
+      line when a call could hang. Use plain tool calls for single edits, and
+      bash `background: true` for commands that run for minutes.
   '';
 
   # Policy loads at startup; unknown keys or invalid values stop the server.
