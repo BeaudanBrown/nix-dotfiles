@@ -254,18 +254,18 @@ in
     };
   };
 
-  # Pin the Messenger MAC verification fix (libsignal 0.2.3) until the
-  # locked nixpkgs ships this release: https://github.com/NixOS/nixpkgs/pull/589344
+  # v0.2612.0 fixes receiving unencrypted group messages on accounts that
+  # Messenger moved to a new API. Drop once the locked nixpkgs ships it.
   services.mautrix-meta.package = pkgs.mautrix-meta.overrideAttrs (_: rec {
-    version = "26.11";
-    tag = "v0.2611.0";
+    version = "26.12";
+    tag = "v0.2612.0";
     src = pkgs.fetchFromGitHub {
       owner = "mautrix";
       repo = "meta";
       inherit tag;
-      hash = "sha256-cyA8zi+jrOC6SCRXSb2RNmqpZkpVzXShrHnCCoxPwJs=";
+      hash = "sha256-r3kwDCEwifBGK6xSdthK3o7eTMS5OLgBqGpFvkCYWDQ=";
     };
-    vendorHash = "sha256-sootqoQ0F6TjYnWYbXws2Nu6puCTA31oEtBN8F7lkQ8=";
+    vendorHash = "sha256-4pUN3cR837PAkehP1OKivibrnfGaD3q/MG9KGgM/mPU=";
     ldflags = [
       "-s"
       "-w"
