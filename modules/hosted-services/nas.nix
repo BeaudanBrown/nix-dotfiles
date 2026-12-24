@@ -35,11 +35,35 @@ let
   ];
 
   blockedZoneArgs = blockedZones |> concatStringsSep " ";
+
+  # Tailnet IPs that resolve the blocked zones normally. A node that is
+  # re-registered gets a new IP and is blocked again.
+  unblockedClients = [
+    "100.64.0.9" # Dad's computer
+  ];
+  unblockedClientArgs = unblockedClients |> map (ip: "'${ip}'") |> concatStringsSep ", ";
   hostedServiceHosts =
     tailServices
     |> map (s: "${if s.dnsTarget != null then s.dnsTarget else tailIP} ${s.domain}")
     |> concatStringsSep "\n";
   hostedRouteDomains = tailServices |> map (s: "~${s.domain}");
+
+  # Must precede blocklistConfig: CoreDNS takes the first block whose view
+  # matches.
+  unblockedConfig = ''
+    .:53 {
+      bind ${tailIP}
+
+      view unblocked {
+        expr client_ip() in [${unblockedClientArgs}]
+      }
+
+      forward . 1.1.1.1 9.9.9.9
+      cache 300
+      log
+      errors
+    }
+  '';
 
   blocklistConfig = ''
     .:53 {
@@ -110,7 +134,10 @@ let
     |> concatStringsSep "\n\n";
 
   tailnetCorednsConfig =
-    [ blocklistConfig ]
+    [
+      unblockedConfig
+      blocklistConfig
+    ]
     ++ (
       tailServices
       |> map (s: ''
