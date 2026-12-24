@@ -177,6 +177,12 @@
       inputs.nixpkgs.follows = "nixpkgsUnstable";
     };
 
+    # audio.cpp music server, run by Grill's llama-swap; see specs/audio-grill.md.
+    audio-cpp = {
+      url = "github:0xShug0/audio.cpp/v0.9.9";
+      inputs.nixpkgs.follows = "nixpkgsUnstable";
+    };
+
     # Strata MoE inference engine (Grill's Qwen4 model, served behind
     # llama-swap). Pinned to a release tag; see specs/strata-grill.md.
     strata = {

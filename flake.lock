@@ -102,6 +102,27 @@
         "type": "github"
       }
     },
+    "audio-cpp": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgsUnstable"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797884415,
+        "narHash": "sha256-SAgLUJJHoQP+RjxI1x7L4Ky0PEVZBaYww4UcX4iONfs=",
+        "owner": "0xShug0",
+        "repo": "audio.cpp",
+        "rev": "488cdc6f4b2e16ce01f000c5d93e717e70c0ff76",
+        "type": "github"
+      },
+      "original": {
+        "owner": "0xShug0",
+        "ref": "v0.9.9",
+        "repo": "audio.cpp",
+        "type": "github"
+      }
+    },
     "authentik-nix": {
       "inputs": {
         "authentik-src": "authentik-src",
@@ -1544,6 +1565,7 @@
         "agent-tools-nixpkgs": "agent-tools-nixpkgs",
         "agent-workshop": "agent-workshop",
         "art-domain": "art-domain",
+        "audio-cpp": "audio-cpp",
         "authentik-nix": "authentik-nix",
         "complix": "complix",
         "copyparty": "copyparty",

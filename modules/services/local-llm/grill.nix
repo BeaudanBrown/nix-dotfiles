@@ -13,6 +13,11 @@ let
     rocmGpuTargets = "gfx1030";
     useWebUi = false;
   };
+  # audio.cpp's package has no hipBLASLt input, so GEMM uses rocBLAS. That is
+  # required here: hipBLASLt ships no gfx1030 kernels.
+  audioPackage = inputs.audio-cpp.packages.${system}.rocm.override {
+    rocmGpuTargets = [ "gfx1030" ];
+  };
   strata = pkgs.callPackage ./strata/package.nix {
     src = inputs.strata;
     version = strataCfg.version;
@@ -242,6 +247,34 @@ let
       name = model.displayName;
     };
 
+  # Music generation. Models are downloaded and picked in audio.cpp's own UI.
+  # llama-swap serves this fixed ID at /audiocpp/ (see specs/audio-grill.md).
+  audioEntry = {
+    cmd = lib.escapeShellArgs [
+      (lib.getExe' audioPackage "audiocpp_server")
+      "--ui"
+      "--ui-management"
+      "--backend"
+      "hip"
+      "--models-root"
+      "${modelCacheDirectory}/audio"
+      # The card holds one music model at a time.
+      "--max-loaded-models"
+      "1"
+      "--host"
+      "127.0.0.1"
+      "--port"
+      "\${PORT}"
+    ];
+    proxy = "http://127.0.0.1:\${PORT}";
+    checkEndpoint = "/health";
+    ttl = cfg.idleSleepSeconds;
+    unloadTimeout = 30;
+    name = "audio.cpp";
+    # Not an LLM: keep it out of /v1/models.
+    unlisted = true;
+  };
+
   swapSettings = {
     # A cold Strata start reads ~36 GB of model files; allow for a cold page cache.
     healthCheckTimeout = strataCfg.loadTimeoutSeconds;
@@ -250,7 +283,12 @@ let
     apiKeys = [ "\${env.LOCAL_LLM_API_KEY}" ];
     # Every model wants the whole 16 GB card: one runs at a time (the default
     # group swaps), and a request for another model stops the current one.
-    models = (lib.mapAttrs llamaCppEntry llamaCppModels) // (lib.mapAttrs strataEntry strataModels);
+    models =
+      (lib.mapAttrs llamaCppEntry llamaCppModels)
+      // (lib.mapAttrs strataEntry strataModels)
+      // {
+        audiocpp_auto = audioEntry;
+      };
   };
   swapConfig = (pkgs.formats.yaml { }).generate "llama-swap.yaml" swapSettings;
 
