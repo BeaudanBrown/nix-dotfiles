@@ -25,7 +25,7 @@ in
 
   services.headscale = {
     enable = true;
-    package = pkgs.unstable.headscale;
+    package = pkgs.headscale;
     port = config.custom.ports.assigned.${portKey};
     settings = {
       server_url = "https://${domain}";
