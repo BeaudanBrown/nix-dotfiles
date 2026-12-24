@@ -258,6 +258,10 @@ let
       "hip"
       "--models-root"
       "${modelCacheDirectory}/audio"
+      # Use the shipped specs, not the copy embedded in a downloaded GGUF: that
+      # one can predate the server, which then rejects options its own UI sends.
+      "--model-spec-override"
+      "${audioPackage}/model_specs"
       # The card holds one music model at a time.
       "--max-loaded-models"
       "1"
