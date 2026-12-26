@@ -23,7 +23,7 @@ in
 
   services.vikunja = {
     enable = true;
-    package = pkgs.unstable.vikunja;
+    package = pkgs.vikunja;
     address = "127.0.0.1";
     port = config.custom.ports.assigned.${portKey};
     frontendScheme = "https";

@@ -26,7 +26,7 @@ in
 
   services.immich = {
     enable = true;
-    package = pkgs.unstable.immich;
+    package = pkgs.immich;
     port = config.custom.ports.assigned.${portKey};
     settings = {
       server.externalDomain = "https://${domain}";

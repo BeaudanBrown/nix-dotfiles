@@ -2,8 +2,8 @@
 
 ## Implemented ownership
 
-- `modules/hosted-services/vikunja/nas.nix`: Vikunja using the already-pinned
-  `pkgs.unstable.vikunja` (2.6.0 at implementation), SQLite, allocated loopback port,
+- `modules/hosted-services/vikunja/nas.nix`: Vikunja using stable
+  `pkgs.vikunja` (2.6.0 at implementation), SQLite, allocated loopback port,
   and **tailnet-only** HTTPS at **https://todo.bepis.lol**. Existing ingress owns DNS
   and ACME. No new public DNS entry is requested for this application.
 - `modules/hosted-services/vikunja/agent/`: shared client, typed Pi extension,

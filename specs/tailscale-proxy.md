@@ -69,19 +69,9 @@ administrative path.
 
 ## Package and runtime ownership
 
-Both hosts use `pkgs.unstable.sing-box` from the existing shared unstable
-overlay. `nixpkgsUnstable` is pinned to
-`6774f7bc253789b113a4f39285dc0fa100abeacc` (sing-box 1.14.1), with Naive outbound
-and Chromium/Cronet support. The main stable package set remains unchanged;
-there is no separate proxy-specific nixpkgs input.
-
-Updating this shared input also changes FreeCAD on t480, Docling Serve and
-Open WebUI on NAS, OnePlus's Qualcomm daemons, and nixpkgs dependencies of the
-llama-cpp, art-domain, OpenClaw and Fenix inputs. Validate affected consumers
-before deploying; this is not a sing-box-only dependency update. Public
-nixpkgs metadata was fetched with `nix flake prefetch` and used to update only
-the unstable lock node, without evaluating host configurations or accessing
-the private secrets input.
+Both hosts use stable `pkgs.sing-box`, which includes Naive outbound and
+Chromium/Cronet support. There is no separate proxy-specific nixpkgs input, so a
+stable pin update also updates the proxy; validate it before deploying.
 
 Both services run as `sing-box` with upstream TUN/ptrace/DAC capabilities
 removed. Passwords are substituted into `/run/sing-box/config.json` via the

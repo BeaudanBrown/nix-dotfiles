@@ -17,7 +17,7 @@ in
 
   services.mealie = {
     enable = true;
-    package = pkgs.unstable.mealie;
+    package = pkgs.mealie;
     listenAddress = "127.0.0.1";
     port = config.custom.ports.assigned.${portKey};
     # See https://docs.mealie.io/documentation/getting-started/installation/backend-config/

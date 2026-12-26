@@ -3,8 +3,8 @@
 ## Ownership
 
 - `modules/services/mealie/nas.nix`: official NixOS Mealie module, now selecting
-  `pkgs.unstable.mealie`. At the checked unstable input
-  `6774f7bc253789b113a4f39285dc0fa100abeacc`, this is **3.22.0** (previously 3.16.0).
+  stable `pkgs.mealie`. At implementation it came from the unstable input
+  `6774f7bc253789b113a4f39285dc0fa100abeacc` as **3.22.0** (previously 3.16.0).
   SQLite, state directory, loopback, allocated port, timezone and HTTPS URL are unchanged.
 - `modules/services/mealie/grill.nix`: Node 24 and host-owned runtime configuration
   for the recipe agent; SOPS token owned by the primary user, mode 0400.

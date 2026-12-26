@@ -353,7 +353,7 @@ the GRILL mount over the initial local starter project.
 
 The dedicated `~/documents/projects/mealie-agent` project supplies project-local Pi
 recipe tools for a separate managed Matrix conversation. Mealie remains on NAS using
-`pkgs.unstable.mealie`. See [mealie-agent.md](./mealie-agent.md) for the manual NAS/GRILL
+`pkgs.mealie`. See [mealie-agent.md](./mealie-agent.md) for the manual NAS/GRILL
 activation order, non-admin account permissions, SOPS token provisioning and live tests.
 The agent implementation does not create a room, provision secrets or deploy hosts.
 

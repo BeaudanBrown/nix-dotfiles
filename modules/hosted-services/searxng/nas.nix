@@ -24,8 +24,7 @@ in
 
   services.searx = {
     enable = true;
-    # Stable's 2026-05 build predates engine fixes for DDG's newer bot blocker.
-    package = pkgs.unstable.searxng;
+    package = pkgs.searxng;
     # SEARX_SECRET_KEY=<random>, substituted into settings.server.secret_key.
     environmentFile = config.sops.secrets."searxng/env".path;
     settings = {
@@ -40,40 +39,45 @@ in
         public_instance = false;
         image_proxy = false;
       };
-      # These engines return CAPTCHAs, rate limits or access denied from NAS's
-      # (residential) IP, even on the newer package, so they only add errors.
-      # google cse, mwmbl and github return usable results. Revisit DDG with the
-      # docs' browser-over-SOCKS unblock or a per-engine proxy.
-      engines = [
-        {
-          name = "duckduckgo";
-          disabled = true;
-        }
-        {
-          name = "wikidata";
-          disabled = true;
-        }
-        {
-          name = "startpage";
-          disabled = true;
-        }
-        {
-          name = "brave";
-          disabled = true;
-        }
-        {
-          name = "google";
-          disabled = true;
-        }
-        {
-          name = "mwmbl";
-          disabled = false;
-        }
-        {
-          name = "github";
-          disabled = false;
-        }
-      ];
+      # Engines that are blocked, rate limited or broken from NAS's (residential)
+      # IP, so they only add errors. google cse, mwmbl and github return usable
+      # results. Retest after upgrading SearXNG.
+      engines =
+        map
+          (name: {
+            inherit name;
+            disabled = true;
+          })
+          [
+            "duckduckgo"
+            "duckduckgo weather"
+            "wikidata"
+            "startpage"
+            "brave"
+            "google"
+            "google news"
+            "google videos"
+            "google scholar"
+            "reuters"
+            "openairedatasets"
+            "solidtorrents"
+            "tootfinder"
+            "dictzone"
+            "lingva"
+            "openstreetmap"
+            "wttr.in"
+          ]
+        ++
+          map
+            (name: {
+              inherit name;
+              disabled = false;
+            })
+            [
+              "mwmbl"
+              "github"
+              "openmeteo" # weather card: !om <place>
+            ];
       search = {
         # pi-web-access calls /search?format=json; JSON is off by default.
         formats = [

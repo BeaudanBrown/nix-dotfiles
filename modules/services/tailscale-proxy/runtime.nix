@@ -7,8 +7,8 @@
   # Shared only by the explicit NAS/t480 modules, not the client root.
   services.sing-box = {
     enable = true;
-    # The shared unstable overlay includes Naive outbound and Cronet support.
-    package = pkgs.unstable.sing-box;
+    # Stable includes Naive outbound and Cronet support.
+    package = pkgs.sing-box;
     settings = {
       log.level = "warn";
       dns.servers = [
